@@ -1,15 +1,25 @@
-/* Popup: two panels of white clear glass side by side on a drifting colour backdrop
-   (src/ui/common.css). Chrome sizes a popup to its page, up to 800x600; this one is 630 wide and
-   about 472 tall. The grid row takes the height of the taller panel, and neither panel can grow
-   past the popup (max-height): the support panel's views share one cell, so nothing in it can be
-   pushed out of sight, whatever the left panel shows on a given site. */
+/* Popup: two glass panels side by side (src/ui/common.css). Chrome draws a popup as a plain square
+   window, so the body is the window's one surface and the panels sit on it with one small even
+   gutter (--gutter: the same on every side and between the panels), a modest radius, a hairline
+   edge and a soft top highlight. Chrome sizes a popup to its page, up to 800x600; this one is 630
+   wide and about 470 tall. The grid row takes the height of the taller panel (both panels share
+   it), and neither panel can grow past the popup (max-height): the support panel's views share one
+   cell, so nothing in it can be pushed out of sight, whatever the left panel shows on a given site. */
+:root {
+  --gutter: 7px;
+  --radius-frame: 13px;     /* panels */
+  --radius-inner: 10px;     /* cards inside them */
+  --frame-edge: rgba(60, 60, 67, 0.14);
+  --frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(60, 60, 67, 0.06);
+}
 html, body { overflow: hidden; }
-body { width: 630px; min-height: 0; max-height: 600px; padding: 10px; }
-.layout { display: grid; grid-template-columns: 330px 270px; gap: 10px; align-items: stretch; }
+body { width: 630px; min-height: 0; max-height: 600px; padding: var(--gutter); }
+.layout { display: grid; grid-template-columns: 334px 275px; gap: var(--gutter); align-items: stretch; }
 .layout.single { grid-template-columns: 1fr; }
-body:has(.layout.single) { width: 350px; }
+body:has(.layout.single) { width: 348px; }
 
-/* The two panels: clear white glass, specular rim (common.css .panel::after), soft inner glow */
+/* The two panels: clear glass with a 0.5 px hairline edge and a 1 px highlight along the top
+   (no specular rim, no large drop shadow: they sit on the window, they do not float above it) */
 .panel {
   position: relative;
   display: flex;
@@ -17,16 +27,17 @@ body:has(.layout.single) { width: 350px; }
   gap: 12px;
   min-width: 0;
   min-height: 0;
-  max-height: 580px;
-  padding: 14px;
-  border-radius: 24px;
+  max-height: calc(600px - 2 * var(--gutter));
+  padding: 13px;
+  border-radius: var(--radius-frame);
   background: var(--panel-sheen), var(--panel);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: var(--panel-shadow), var(--gloss), var(--inner-glow);
+  border: 0.5px solid var(--frame-edge);
+  box-shadow: var(--frame-shadow);
   animation: settle 640ms var(--spring) both;
 }
+.panel::after { content: none; }
 /* When the support panel is the taller one (its thank-you line), the controls spread out evenly
    instead of leaving a gap at the bottom. overflow is only a safety net: nothing scrolls here. */
 .main-panel { justify-content: space-between; overflow-y: auto; scrollbar-width: thin; }
@@ -70,7 +81,7 @@ header { padding: 0 2px; }
 
 /* Centrepiece: a glossy red sphere on a clear glass tile */
 .hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.power { position: relative; display: block; cursor: pointer; border-radius: 22px; -webkit-tap-highlight-color: transparent; }
+.power { position: relative; display: block; cursor: pointer; border-radius: 18px; -webkit-tap-highlight-color: transparent; }
 .power input { position: absolute; opacity: 0; width: 0; height: 0; }
 .power-tile {
   position: relative;
@@ -79,7 +90,7 @@ header { padding: 0 2px; }
   justify-content: center;
   width: 86px;
   height: 70px;
-  border-radius: 23px;
+  border-radius: 18px;
   background: radial-gradient(120% 70% at 50% 0%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 70%),
     linear-gradient(170deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.55) 100%);
   border: 1px solid rgba(255, 255, 255, 0.95);
@@ -136,7 +147,7 @@ header { padding: 0 2px; }
   position: absolute;
   inset: -12px;
   z-index: -1;
-  border-radius: 32px;
+  border-radius: 28px;
   background: radial-gradient(closest-side, rgba(229, 34, 46, 0.30), rgba(229, 34, 46, 0));
   opacity: 0;
   transition: opacity var(--dur-slow) var(--ease);
@@ -180,7 +191,7 @@ header { padding: 0 2px; }
   padding: 7px 4px 6px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0.56) 100%);
   border: 1px solid var(--card-edge);
-  border-radius: 16px;
+  border-radius: var(--radius-inner);
   box-shadow: var(--card-shadow), var(--gloss);
 }
 .stat:hover { transform: translateY(-2px); background-color: #fff; box-shadow: var(--card-shadow-hover), var(--gloss); }
@@ -195,7 +206,7 @@ header { padding: 0 2px; }
 .stats p:empty { display: none; }
 
 /* "This website" card */
-.site { padding: 0; overflow: hidden; border-radius: 18px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.58) 100%); }
+.site { padding: 0; overflow: hidden; border-radius: var(--radius-inner); background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.58) 100%); }
 .site:hover { box-shadow: var(--card-shadow-hover), var(--gloss); }
 .site-head {
   display: flex;
@@ -215,7 +226,7 @@ header { padding: 0 2px; }
 .site-head:hover { background: rgba(255, 255, 255, 0.5); border: 0; box-shadow: none; transform: none; }
 .site-head:active { transform: none; background: rgba(255, 255, 255, 0.7); }
 /* the card clips its corners (overflow: hidden), so the focus ring goes inside */
-.site-head:focus-visible { outline: none; border-radius: 17px; box-shadow: var(--ring-inset); }
+.site-head:focus-visible { outline: none; border-radius: calc(var(--radius-inner) - 1px); box-shadow: var(--ring-inset); }
 .site-ico {
   display: flex;
   align-items: center;
@@ -337,7 +348,7 @@ header { padding: 0 2px; }
 .dot.bad { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* ------------------------------------------------------------------ Support panel */
-.support { padding: 14px 12px; background: var(--panel-sheen), var(--pink-card); }
+.support { padding: 13px 12px; background: var(--panel-sheen), var(--pink-card); }
 .support[hidden] { display: none; }
 .support-head { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
 .heart {
@@ -347,7 +358,7 @@ header { padding: 0 2px; }
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 10px;
+  border-radius: 9px;
   color: #fff;
   background: radial-gradient(circle at 50% 22%, #ff8089 0%, var(--accent) 60%, var(--accent-deep) 100%);
   box-shadow: 0 5px 12px -2px rgba(229, 34, 46, 0.42), inset 0 1px 1px rgba(255, 255, 255, 0.55), inset 0 -2px 4px rgba(110, 0, 10, 0.2);
@@ -382,13 +393,13 @@ header { padding: 0 2px; }
 /* One-time glow when the occasional note is due */
 .support.highlight { animation: settle 640ms var(--spring) 70ms both, ring 1.6s var(--ease) 700ms 2 both; }
 @keyframes ring {
-  0% { box-shadow: var(--panel-shadow), var(--gloss), var(--inner-glow), 0 0 0 0 rgba(229, 34, 46, 0.45); }
-  45% { box-shadow: var(--panel-shadow), var(--gloss), var(--inner-glow), 0 0 0 6px rgba(229, 34, 46, 0.18); }
-  100% { box-shadow: var(--panel-shadow), var(--gloss), var(--inner-glow), 0 0 0 10px rgba(229, 34, 46, 0); }
+  0% { box-shadow: var(--frame-shadow), 0 0 0 0 var(--ring-pulse, rgba(229, 34, 46, 0.45)); }
+  45% { box-shadow: var(--frame-shadow), 0 0 0 4px var(--ring-pulse-mid, rgba(229, 34, 46, 0.18)); }
+  100% { box-shadow: var(--frame-shadow), 0 0 0 6px rgba(229, 34, 46, 0); }
 }
 
 .pay[hidden] { display: none; }
-.support a.button.block { position: relative; overflow: hidden; gap: 7px; padding: 8px 12px; border-radius: 14px; font-size: 12.5px; letter-spacing: -0.01em; }
+.support a.button.block { position: relative; overflow: hidden; gap: 7px; padding: 8px 12px; border-radius: var(--radius-inner); font-size: 12.5px; letter-spacing: -0.01em; }
 .support a.button.block:hover { transform: translateY(-2px); }
 .support a.button.block:active { transform: scale(0.97); }
 .support a.button.block .ico { width: 16px; height: 16px; }
@@ -461,7 +472,7 @@ header { padding: 0 2px; }
   flex: 1 1 auto;
   min-height: 0;
   padding: 12px 10px;
-  border-radius: 20px;
+  border-radius: var(--radius-inner);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.56) 100%);
   border: 1px solid var(--card-edge);
   box-shadow: var(--card-shadow), var(--gloss), var(--inner-glow);
@@ -486,7 +497,7 @@ header { padding: 0 2px; }
   transform: translateY(6px) scale(0.98);
   transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), visibility 0s linear var(--dur-fast);
 }
-.qr-tile { display: inline-block; flex: none; padding: 5px; border-radius: 14px; background: #ffffff; line-height: 0; border: 1px solid rgba(60, 60, 67, 0.08); box-shadow: 0 0 0 0.5px rgba(60, 60, 67, 0.06), 0 6px 16px -4px rgba(60, 30, 40, 0.16); }
+.qr-tile { display: inline-block; flex: none; padding: 5px; border-radius: 9px; background: #ffffff; line-height: 0; border: 1px solid rgba(60, 60, 67, 0.08); box-shadow: 0 0 0 0.5px rgba(60, 60, 67, 0.06), 0 6px 16px -4px rgba(60, 30, 40, 0.16); }
 .qr-tile img { display: block; width: 144px; height: 144px; }
 .view-hint { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 0; font-size: 11px; line-height: 1.35; max-width: 210px; text-wrap: balance; }
 .view-hint strong { font-size: 12.5px; color: var(--fg); letter-spacing: -0.012em; }
@@ -534,3 +545,72 @@ header { padding: 0 2px; }
 }
 .warn-note:empty { display: none; }
 .link-btn:focus-visible, .seg-btn:focus-visible, .chip-btn:focus-visible { box-shadow: var(--ring); }
+
+/* ------------------------------------------------------------------ Dark: graphite glass
+   The tokens (common.css) do most of it; these are the parts above that draw their own light
+   colours or red glows. The QR codes stay on their white tiles so they scan. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --frame-edge: rgba(255, 255, 255, 0.10);
+    --frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --ring-pulse: rgba(255, 255, 255, 0.28);
+    --ring-pulse-mid: rgba(255, 255, 255, 0.10);
+  }
+  .brand img { box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
+  .icon-btn { background: rgba(255, 255, 255, 0.08); }
+
+  .power-tile {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.04) 100%);
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 0 0 0.5px var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.3), var(--gloss);
+  }
+  .power-tile::before { content: none; }
+  .power:hover .power-tile { box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 2px 6px rgba(0, 0, 0, 0.35), var(--gloss); }
+  .power input:focus-visible + .power-tile { box-shadow: var(--ring), 0 0 0 0.5px var(--hairline), var(--gloss); }
+  .power-btn {
+    color: rgba(255, 255, 255, 0.85);
+    background: radial-gradient(circle at 50% 30%, #8e8e93 0%, #636366 55%, #48484a 100%);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 -3px 7px rgba(0, 0, 0, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+  }
+  .power-btn::before { background: radial-gradient(ellipse at 50% 20%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.1) 60%, rgba(255, 255, 255, 0) 100%); }
+  .power input:checked + .power-tile .power-btn {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 -4px 8px rgba(110, 0, 10, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+    animation: orb-on 560ms var(--spring-bouncy);
+  }
+
+  .stat, .site, .chip, .views { background: rgba(255, 255, 255, 0.05); }
+  .stat:hover { background: rgba(255, 255, 255, 0.08); }
+  .stat .ico, .site-ico.on { color: var(--accent-text); }
+  .site:hover { box-shadow: var(--card-shadow-hover), var(--gloss); }
+  .site-head:hover { background: rgba(255, 255, 255, 0.04); }
+  .site-head:active { background: rgba(255, 255, 255, 0.07); }
+  .site-ico { background: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 0.5px var(--hairline), var(--gloss); }
+
+  .pill { background: rgba(255, 255, 255, 0.07); }
+  .pill::before { background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.10) 50%, rgba(255, 255, 255, 0) 100%); }
+  .pill:hover { background: rgba(255, 255, 255, 0.11); }
+  .pill-accent {
+    background: rgba(255, 128, 135, 0.14);
+    border-color: rgba(255, 128, 135, 0.18);
+    box-shadow: 0 0 0 0.5px rgba(255, 128, 135, 0.16), 0 1px 2px rgba(0, 0, 0, 0.3), var(--gloss);
+  }
+  .pill-accent:hover { background: rgba(255, 128, 135, 0.20); box-shadow: 0 0 0 0.5px rgba(255, 128, 135, 0.24), 0 2px 6px rgba(0, 0, 0, 0.35), var(--gloss); }
+
+  .chip-count { color: #d1d1d6; background: rgba(255, 255, 255, 0.08); }
+  .chip-btn, .chip-btn:hover { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(76, 217, 100, 0.16); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(255, 179, 64, 0.16); }
+  .dot.bad { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08); }
+
+  .heart { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.45), inset 0 -2px 4px rgba(110, 0, 10, 0.2); }
+
+  .seg { background: rgba(118, 118, 128, 0.24); box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.3); }
+  .seg-thumb { background: rgba(255, 255, 255, 0.16); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.35), var(--gloss); }
+  .seg-btn[aria-selected="true"] { color: var(--fg); }
+
+  .views { box-shadow: var(--card-shadow), var(--gloss); }
+  .qr-tile { border-color: rgba(255, 255, 255, 0.10); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+  .copy { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 138, 145, 0.28); }
+  .copy:hover { background: rgba(255, 255, 255, 0.07); }
+  .copy.copied { border-color: rgba(76, 217, 100, 0.35); }
+}

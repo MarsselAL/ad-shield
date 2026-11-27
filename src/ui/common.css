@@ -1,7 +1,7 @@
 /* AdBrake shared UI: white "clear glass" in white and red (docs/DESIGN-v2.md, "UI").
-   Bright translucent white panels over a soft, slowly drifting colour backdrop. The glass is the
-   same in light and dark: in dark only the backdrop changes (a deeper dusk), the panels stay light
-   frosted glass with dark text. Every colour is a custom property. */
+   Light: bright translucent white panels over a soft, slowly drifting backdrop. Dark: graphite
+   glass on a near-black surface (the prefers-color-scheme block below). Every colour is a custom
+   property. */
 :root {
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
@@ -83,7 +83,7 @@
   --dur: 200ms;
   --dur-slow: 220ms;
   --t: var(--dur);
-  color-scheme: light;     /* the glass is light in both schemes: light form controls everywhere */
+  color-scheme: light;     /* dark mode (below) switches the form controls to dark */
 }
 /* Damped springs (gentle: ~4% overshoot; bouncy: ~12%) where linear() easing is supported */
 @supports (transition-timing-function: linear(0, 1)) {
@@ -93,16 +93,56 @@
   }
 }
 
+/* Dark: graphite glass. A near-black window surface (#1c1c1e), panels of rgba(44, 44, 46, 0.8),
+   near-white text, white hairlines; the red stays on the power button, switches and primary
+   buttons, with no coloured glows. Only tokens here; components that draw their own colours have
+   their dark overrides next to them (popup.css, options.css and the end of this file). */
 @media (prefers-color-scheme: dark) {
   :root {
+    --bg: #1c1c1e;
+    --bg-image: linear-gradient(180deg, #1f1f21 0%, #1c1c1e 100%);
+    --blob-1: rgba(255, 255, 255, 0.035);
+    --blob-2: rgba(255, 255, 255, 0);
+    --blob-3: rgba(255, 255, 255, 0.02);
+    --blob-4: rgba(255, 255, 255, 0.025);
+    --fg: #f5f5f7;
+    --muted: #a9a9ae;          /* 5:1 or more on the lightest card (#363638) */
+    --on-backdrop: #f5f5f7;
+    --on-backdrop-muted: #a9a9ae;
+
+    --panel: linear-gradient(170deg, rgba(44, 44, 46, 0.8) 0%, rgba(44, 44, 46, 0.8) 100%);
+    --panel-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.02) 0%, rgba(255, 255, 255, 0) 40%);
+    --card: rgba(255, 255, 255, 0.05);
+    --card-strong: rgba(255, 255, 255, 0.08);
+    --card-edge: rgba(255, 255, 255, 0.06);
+    --rim: linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.03) 30%, rgba(255, 255, 255, 0) 100%);
+    --hairline: rgba(255, 255, 255, 0.10);
+    --card-shadow: 0 0 0 0.5px var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.25);
+    --card-shadow-hover: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 2px 6px rgba(0, 0, 0, 0.30);
+    --panel-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.25);
+    --gloss: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --inner-glow: inset 0 0 0 0 transparent;
+    --border: rgba(255, 255, 255, 0.10);
+    --field: rgba(0, 0, 0, 0.22);
+
+    --accent-text: #ff8a91;    /* red used as text: 4.5:1 or more on the dark cards */
+    --accent-soft: rgba(255, 128, 135, 0.14);
+    --accent-tint: rgba(255, 128, 135, 0.12);
+    --accent-glow: 0 1px 2px rgba(0, 0, 0, 0.35);
     --ring: 0 0 0 3px rgba(255, 255, 255, 0.28), 0 0 0 4.5px rgba(255, 255, 255, 0.10);
     --ring-inset: inset 0 0 0 2px rgba(255, 255, 255, 0.55), inset 0 0 0 3.5px rgba(255, 255, 255, 0.14);
-    --field-focus: 0 0 0 4px rgba(255, 255, 255, 0.22), inset 0 1px 2px rgba(60, 30, 40, 0.04);
-    /* same white glass backdrop as light mode (the panels are white in both schemes) */
-    /* a little more white so the glass stays light (and the text AA) over the dark backdrop */
-    --panel: linear-gradient(170deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.86) 100%);
-    --card: rgba(255, 255, 255, 0.76);
-    --pink-card: linear-gradient(170deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 242, 245, 0.88) 100%);
+    --field-focus: 0 0 0 3px rgba(255, 255, 255, 0.16), inset 0 1px 2px rgba(0, 0, 0, 0.2);
+    --field-focus-border: rgba(255, 255, 255, 0.32);
+    --pink-card: linear-gradient(170deg, rgba(44, 44, 46, 0.8) 0%, rgba(44, 44, 46, 0.8) 100%);
+
+    --warn: #ffb340;
+    --bad: #ff8a91;
+    --ok: #4cd964;
+
+    --switch-off: rgba(120, 120, 128, 0.36);
+    --knob-shadow: 0 3px 8px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.12);
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a9a9ae' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    color-scheme: dark;
   }
 }
 
@@ -337,6 +377,16 @@ a.button:hover { text-decoration: none; }
 /* Entrance: glass surfaces settle in with a spring (opacity and transform only) */
 @keyframes settle { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+
+/* Dark: components above that draw their own light colours */
+@media (prefers-color-scheme: dark) {
+  button:hover, a.button:hover { background: rgba(255, 255, 255, 0.13); }
+  button.primary, a.button.primary { border-color: rgba(255, 255, 255, 0.10); }
+  button.primary:hover, a.button.primary:hover { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+  textarea:focus, input[type="text"]:focus, input[type="search"]:focus, input[type="url"]:focus, input:not([type]):focus { background-color: rgba(0, 0, 0, 0.3); }
+  .switch .track { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06); }
+  .switch input:checked + .track { box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto !important; }

@@ -118,6 +118,58 @@ REACH_JS = r"""((id) => {
   return '';
 })"""
 
+# The square popup window: the panels sit on the body with one small even gutter (the same on
+# every side and between the panels), a modest corner radius, and equal heights.
+FRAME_JS = r"""(() => {
+  const b = document.body.getBoundingClientRect();
+  const H = document.documentElement.scrollHeight;
+  const ps = [...document.querySelectorAll('.panel')].filter(p => getComputedStyle(p).display !== 'none')
+    .map(p => p.getBoundingClientRect());
+  const g = [ps[0].left - b.left, ps[0].top - b.top, b.right - ps[ps.length - 1].right, H - ps[0].bottom];
+  for (let i = 1; i < ps.length; i++) g.push(ps[i].left - ps[i - 1].right);
+  const radii = [...document.querySelectorAll('.panel')].filter(p => getComputedStyle(p).display !== 'none')
+    .map(p => parseFloat(getComputedStyle(p).borderTopLeftRadius));
+  return { gutters: g.map(x => Math.round(x * 10) / 10), radii, heights: ps.map(r => Math.round(r.height)) };
+})()"""
+
+# Dark mode: every piece of text in the panels reaches 4.5:1 against the lightest background it
+# can sit on (every colour stop of every ancestor's background composited, worst case kept).
+# Text on the red controls (power, primary buttons, heart, chip button) is left out.
+CONTRAST_JS = r"""(() => {
+  const parse = s => { const out = []; const re = /rgba?\(([^)]+)\)/g; let m;
+    while ((m = re.exec(s))) { const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number); out.push([p[0], p[1], p[2], p.length > 3 ? p[3] : 1]); }
+    return out; };
+  const over = (c, bg) => [0, 1, 2].map(i => c[i] * c[3] + bg[i] * (1 - c[3]));
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const bgOf = e => {
+    const chain = []; for (let n = e; n; n = n.parentElement) chain.unshift(n);
+    let bg = [255, 255, 255];
+    for (const n of chain) {
+      const s = getComputedStyle(n); const cols = parse(s.backgroundColor + ' ' + s.backgroundImage);
+      let best = null;
+      for (const c of cols) { const o = over(c, bg); if (!best || lum(o) > lum(best)) best = o; }
+      if (best) bg = best;
+    }
+    return bg;
+  };
+  const skip = 'button.primary, a.button.primary, .chip-btn, .heart, .power, .sr-only, .qr-tile';
+  const bad = [];
+  for (const p of document.querySelectorAll('.panel')) {
+    if (getComputedStyle(p).display === 'none') continue;
+    for (const e of p.querySelectorAll('*')) {
+      if (e.closest(skip) || e.closest('svg')) continue;
+      const s = getComputedStyle(e);
+      if (s.display === 'none' || s.visibility === 'hidden' || !e.getClientRects().length) continue;
+      if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+      const bg = bgOf(e); const fg = over(parse(s.color)[0], bg); const r = ratio(fg, bg);
+      if (r < 4.5) bad.push((e.id || e.className || e.tagName) + ' ' + r.toFixed(2) + ':1 (' + s.color + ')');
+    }
+  }
+  return { bad, bodyBg: parse(getComputedStyle(document.documentElement).backgroundColor)[0] };
+})()"""
+
 VIEWS = (("phone", "support-phone", ("support-phone",)),
          ("usdc", "coin-usdc", ("usdc-address", "usdc-copy")),
          ("btc", "coin-btc", ("btc-address", "btc-copy")))
@@ -179,6 +231,11 @@ class PopupLayout(unittest.TestCase):
             self.assertLessEqual(h, 600, label)
         with self.subTest(label, check="no scroll or clipping"):
             self.assertEqual(ev(CHECK_JS), [], label)
+        with self.subTest(label, check="square frame"):
+            self.check_frame(ev(FRAME_JS), label)
+        if dark:
+            with self.subTest(label, check="dark backdrop"):
+                self.assertLess(max(ev(CONTRAST_JS)["bodyBg"][:3]), 60, label + ": dark backdrop")
         for key, view, parts in VIEWS:
             with self.subTest(label, view=key):
                 tab = "tab-" + key
@@ -193,7 +250,33 @@ class PopupLayout(unittest.TestCase):
                         " 'QR not shown: ' + [r.width, r.bottom, i.complete, i.naturalWidth]; })()" % view)
                 self.assertEqual(qr, "", label + ": " + key + " QR code")
                 self.assertEqual(ev(CHECK_JS), [], label + " with " + key + " selected")
+                if dark:
+                    self.assertEqual(ev(CONTRAST_JS)["bad"], [], label + " with " + key + ": text below 4.5:1 in dark")
         return w, h
+
+    def check_frame(self, f, label):
+        g = f["gutters"]
+        self.assertTrue(all(6 <= x <= 8 for x in g), label + ": gutters 6-8 px: %r" % g)
+        self.assertLessEqual(max(g) - min(g), 1, label + ": even gutters: %r" % g)
+        self.assertTrue(all(12 <= r <= 14 for r in f["radii"]), label + ": panel radius 12-14 px: %r" % f["radii"])
+        self.assertLessEqual(max(f["heights"]) - min(f["heights"]), 1, label + ": panels the same height: %r" % f["heights"])
+
+    def test_single_panel_light_and_dark(self):
+        # No support panel (no tip link or address configured): one panel, same even gutter.
+        for dark in (False, True):
+            sid, _, _ = self.open("", dark)
+            ev = lambda js: self.cdp.evaluate(sid, js)  # noqa: E731
+            ev("document.getElementById('support').hidden = true; document.getElementById('layout').className = 'layout single'")
+            self.cdp.send("Emulation.setDeviceMetricsOverride", {"width": 800, "height": 40, "deviceScaleFactor": 1, "mobile": False}, session=sid)
+            time.sleep(0.3)
+            w, h = ev(SIZE_JS)
+            self.cdp.send("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False}, session=sid)
+            time.sleep(0.3)
+            label = "single panel %s (%dx%d)" % ("dark" if dark else "light", w, h)
+            self.assertEqual(ev(CHECK_JS), [], label)
+            self.check_frame(ev(FRAME_JS), label)
+            if dark:
+                self.assertEqual(ev(CONTRAST_JS)["bad"], [], label + ": text below 4.5:1 in dark")
 
     def test_normal_tab_light_and_dark(self):
         for dark in (False, True):
