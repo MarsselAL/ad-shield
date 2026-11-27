@@ -151,7 +151,8 @@ header { padding: 0 2px; }
 .power:hover .power-btn { transform: scale(1.05); }
 .power:active .power-btn { transform: scale(0.9); transition-duration: 110ms; }
 .power:active .power-tile { transform: translateY(0) scale(0.97); transition-duration: 110ms; }
-.power input:focus-visible + .power-tile { outline: 2px solid var(--focus); outline-offset: 3px; }
+.power input:focus-visible { box-shadow: none; }
+.power input:focus-visible + .power-tile { outline: none; box-shadow: var(--ring), 0 0 0 0.5px var(--hairline), 0 12px 26px -6px rgba(90, 30, 45, 0.20), var(--gloss); }
 
 .state { margin: 8px 0 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; letter-spacing: -0.028em; line-height: 1.15; }
 .state-word { display: inline-block; transition: color var(--dur-slow) var(--ease); }
@@ -214,7 +215,7 @@ header { padding: 0 2px; }
 .site-head:hover { background: rgba(255, 255, 255, 0.5); border: 0; box-shadow: none; transform: none; }
 .site-head:active { transform: none; background: rgba(255, 255, 255, 0.7); }
 /* the card clips its corners (overflow: hidden), so the focus ring goes inside */
-.site-head:focus-visible { outline-offset: -3px; border-radius: 17px; }
+.site-head:focus-visible { outline: none; border-radius: 17px; box-shadow: var(--ring-inset); }
 .site-ico {
   display: flex;
   align-items: center;
@@ -532,3 +533,4 @@ header { padding: 0 2px; }
   color: var(--warn);
 }
 .warn-note:empty { display: none; }
+.link-btn:focus-visible, .seg-btn:focus-visible, .chip-btn:focus-visible { box-shadow: var(--ring); }

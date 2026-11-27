@@ -369,6 +369,17 @@
 
   $('version').textContent = 'v' + chrome.runtime.getManifest().version;
 
+  // Chrome focuses the first control when the popup opens and may draw the focus ring on it.
+  // Drop that focus so the ring appears only after the user presses Tab.
+  function dropAutofocus() {
+    try {
+      var el = document.activeElement;
+      if (el && el !== document.body && el.blur) el.blur();
+    } catch (e) {}
+  }
+  dropAutofocus();
+  try { window.addEventListener('focus', dropAutofocus, { once: true }); } catch (e) {}
+
   chrome.tabs.query({ active: true, currentWindow: true }).then(function (tabs) {
     activeTab = tabs && tabs[0] ? tabs[0] : null;
     return readSettings().then(function () { return Promise.all([refreshCounts(), refreshTwitch()]); });

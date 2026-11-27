@@ -52,7 +52,12 @@
   --accent-tint: rgba(255, 104, 116, 0.14);
   --accent-glow: 0 6px 18px -2px rgba(229, 34, 46, 0.38);
   --accent-fill: linear-gradient(180deg, #ea3440 0%, #df1f2b 55%, #c81a25 100%);   /* white text 4.6:1 or more */
-  --focus: #d91f2b;           /* focus ring: 4.9:1 on white */
+  --focus: #d91f2b;           /* kept for reference; focus now uses the glass ring below */
+  /* keyboard focus: a soft white glass ring with a faint grey edge; box-shadow follows border-radius */
+  --ring: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 0 0 4.5px rgba(60, 60, 67, 0.18);
+  --ring-inset: inset 0 0 0 2px rgba(255, 255, 255, 0.95), inset 0 0 0 3.5px rgba(60, 60, 67, 0.18);
+  --field-focus: 0 0 0 4px rgba(255, 255, 255, 0.7), 0 0 0 5px rgba(60, 60, 67, 0.10), inset 0 1px 2px rgba(60, 30, 40, 0.04);
+  --field-focus-border: rgba(60, 60, 67, 0.28);
   --pink-card: linear-gradient(170deg, rgba(255, 255, 255, 0.80) 0%, rgba(255, 238, 241, 0.66) 100%);
 
   /* status */
@@ -90,6 +95,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --ring: 0 0 0 3px rgba(255, 255, 255, 0.28), 0 0 0 4.5px rgba(255, 255, 255, 0.10);
+    --ring-inset: inset 0 0 0 2px rgba(255, 255, 255, 0.55), inset 0 0 0 3.5px rgba(255, 255, 255, 0.14);
+    --field-focus: 0 0 0 4px rgba(255, 255, 255, 0.22), inset 0 1px 2px rgba(60, 30, 40, 0.04);
     /* a deeper dusk behind the same light glass */
     --bg: #1b1220;
     --bg-image: radial-gradient(120% 90% at 100% 0%, #4a1a2c 0%, rgba(74, 26, 44, 0) 62%),
@@ -241,10 +249,23 @@ button.primary:disabled:hover { background: var(--accent-fill); box-shadow: var(
 button.primary:disabled:hover::before { left: -70%; transition: none; }
 a.button.block, button.block { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 10px 14px; border-radius: 14px; }
 
-button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible,
-summary:focus-visible, [tabindex]:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+/* Focus: nothing on mouse click (no red ring, no Chrome blue outline); a white glass ring
+   only for keyboard focus (:focus-visible). The ring is added to the element's card shadow. */
+:focus, :focus:not(:focus-visible), body:focus, main:focus, section:focus, div:focus { outline: none; }
+button:focus-visible, a:focus-visible, summary:focus-visible, label:focus-visible, select:focus-visible,
+[tabindex]:focus-visible, input:focus-visible {
+  outline: none;
+  box-shadow: var(--ring), var(--card-shadow), var(--gloss);
+  transition: box-shadow var(--dur) var(--ease), background-color var(--t) var(--ease), transform 380ms var(--spring);
+}
+button.primary:focus-visible, a.button.primary:focus-visible {
+  box-shadow: var(--ring), var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -1px 0 rgba(120, 0, 10, 0.18);
+}
+textarea:focus, input[type="text"]:focus, input[type="search"]:focus, input[type="url"]:focus, input:not([type]):focus {
+  outline: none;
+  background-color: #fff;
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus);
 }
 
 a { color: var(--accent-text); text-decoration: none; }
@@ -295,7 +316,9 @@ a.button:hover { text-decoration: none; }
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), inset 0 -1px 2px rgba(120, 0, 10, 0.18), 0 2px 8px -2px rgba(229, 34, 46, 0.45);
 }
 .switch input:checked + .track::after { transform: translateX(17px); }
-.switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
+.switch input:focus-visible { box-shadow: none; }
+.switch input:focus-visible + .track { outline: none; box-shadow: var(--ring), inset 0 0 0 0.5px rgba(0, 0, 0, 0.05), inset 0 1px 2px rgba(0, 0, 0, 0.06); }
+.switch input:checked:focus-visible + .track { box-shadow: var(--ring), inset 0 1px 1px rgba(255, 255, 255, 0.25), inset 0 -1px 2px rgba(120, 0, 10, 0.18); }
 .switch input:disabled + .track { opacity: 0.5; }
 .switch:has(input:disabled) { cursor: default; }
 
