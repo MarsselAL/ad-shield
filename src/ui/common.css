@@ -9,14 +9,14 @@
 
   /* backdrop: warm white with soft red / pink / peach / lilac light blobs, so the translucent
      panels read as glass (an extension page is opaque; backdrop-filter cannot see the web page) */
-  --bg: #fbf6f7;
-  --bg-image: radial-gradient(120% 90% at 100% 0%, #ffdfe4 0%, rgba(255, 223, 228, 0) 60%),
-    radial-gradient(110% 80% at 0% 100%, #fde6da 0%, rgba(253, 230, 218, 0) 60%),
-    linear-gradient(165deg, #fffafa 0%, #fbf3f5 50%, #f9eef3 100%);
-  --blob-1: rgba(255, 92, 108, 0.50);    /* coral */
-  --blob-2: rgba(229, 34, 46, 0.30);     /* brand red */
-  --blob-3: rgba(180, 152, 255, 0.52);   /* lilac */
-  --blob-4: rgba(255, 176, 136, 0.58);   /* peach */
+  --bg: #f3f3f6;
+  --bg-image: radial-gradient(120% 90% at 100% 0%, #ffffff 0%, rgba(255, 255, 255, 0) 60%),
+    radial-gradient(110% 80% at 0% 100%, #ececf1 0%, rgba(236, 236, 241, 0) 60%),
+    linear-gradient(165deg, #fafafc 0%, #f2f2f5 50%, #ebebef 100%);
+  --blob-1: rgba(255, 255, 255, 0.85);   /* soft white light */
+  --blob-2: rgba(229, 34, 46, 0.06);     /* a breath of brand red */
+  --blob-3: rgba(206, 208, 220, 0.55);   /* cool silver */
+  --blob-4: rgba(255, 255, 255, 0.70);   /* white */
   --fg: #1d1d1f;
   --muted: #56575f;          /* 7:1 on white, 5:1 or more on the glass over the dark backdrop */
   --on-backdrop: #1d1d1f;    /* text drawn straight on the backdrop (settings header) */
@@ -98,22 +98,11 @@
     --ring: 0 0 0 3px rgba(255, 255, 255, 0.28), 0 0 0 4.5px rgba(255, 255, 255, 0.10);
     --ring-inset: inset 0 0 0 2px rgba(255, 255, 255, 0.55), inset 0 0 0 3.5px rgba(255, 255, 255, 0.14);
     --field-focus: 0 0 0 4px rgba(255, 255, 255, 0.22), inset 0 1px 2px rgba(60, 30, 40, 0.04);
-    /* a deeper dusk behind the same light glass */
-    --bg: #1b1220;
-    --bg-image: radial-gradient(120% 90% at 100% 0%, #4a1a2c 0%, rgba(74, 26, 44, 0) 62%),
-      radial-gradient(110% 80% at 0% 100%, #2e1d44 0%, rgba(46, 29, 68, 0) 62%),
-      linear-gradient(165deg, #24152a 0%, #1d1222 50%, #170f1d 100%);
-    --blob-1: rgba(255, 92, 108, 0.55);
-    --blob-2: rgba(229, 34, 46, 0.45);
-    --blob-3: rgba(150, 118, 240, 0.50);
-    --blob-4: rgba(255, 150, 110, 0.42);
-    --on-backdrop: #fbf3f5;
-    --on-backdrop-muted: #d9c9d0;
+    /* same white glass backdrop as light mode (the panels are white in both schemes) */
     /* a little more white so the glass stays light (and the text AA) over the dark backdrop */
     --panel: linear-gradient(170deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.86) 100%);
     --card: rgba(255, 255, 255, 0.76);
     --pink-card: linear-gradient(170deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 242, 245, 0.88) 100%);
-    --panel-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.25), 0 2px 6px rgba(0, 0, 0, 0.18), 0 22px 50px -10px rgba(0, 0, 0, 0.55);
   }
 }
 
