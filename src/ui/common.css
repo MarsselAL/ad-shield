@@ -72,7 +72,12 @@
   --ease: cubic-bezier(0.25, 0.8, 0.3, 1);        /* iOS-like ease-out */
   --spring: cubic-bezier(0.34, 1.3, 0.64, 1);      /* fallback; real springs below */
   --spring-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --t: 200ms;
+  /* motion tokens: colour, opacity and shadow changes use --ease with one of these durations;
+     movement (transform) keeps the springs above, which need their own, longer durations */
+  --dur-fast: 160ms;
+  --dur: 200ms;
+  --dur-slow: 220ms;
+  --t: var(--dur);
   color-scheme: light;     /* the glass is light in both schemes: light form controls everywhere */
 }
 /* Damped springs (gentle: ~4% overshoot; bouncy: ~12%) where linear() easing is supported */
@@ -231,9 +236,13 @@ button.primary::before, a.button.primary:not(.shine)::before {
 }
 button.primary:hover::before, a.button.primary:not(.shine):hover::before { left: 130%; transition: left 700ms var(--ease); }
 button:disabled { opacity: 0.5; cursor: default; transform: none; }
+button:disabled:hover { background: var(--card-strong); box-shadow: var(--card-shadow), var(--gloss); transform: none; }
+button.primary:disabled:hover { background: var(--accent-fill); box-shadow: var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -1px 0 rgba(120, 0, 10, 0.18); }
+button.primary:disabled:hover::before { left: -70%; transition: none; }
 a.button.block, button.block { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 10px 14px; border-radius: 14px; }
 
-button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible {
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible,
+summary:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -265,7 +274,7 @@ a.button:hover { text-decoration: none; }
   background: var(--switch-off);
   border-radius: 27px;
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.05), inset 0 1px 2px rgba(0, 0, 0, 0.06);
-  transition: background-color 260ms var(--ease), box-shadow 260ms var(--ease);
+  transition: background-color var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
 }
 .switch .track::after {
   content: "";
@@ -277,7 +286,7 @@ a.button:hover { text-decoration: none; }
   border-radius: 23px;
   background: var(--knob);
   box-shadow: var(--knob-shadow);
-  transition: transform 520ms var(--spring-bouncy), width 240ms var(--ease);
+  transition: transform 520ms var(--spring-bouncy), width var(--dur-slow) var(--ease);
 }
 .switch:active input:not(:disabled) + .track::after { width: 28px; }
 .switch:active input:checked:not(:disabled) + .track::after { transform: translateX(12px); }
@@ -288,15 +297,27 @@ a.button:hover { text-decoration: none; }
 .switch input:checked + .track::after { transform: translateX(17px); }
 .switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
 .switch input:disabled + .track { opacity: 0.5; }
+.switch:has(input:disabled) { cursor: default; }
 
 /* The main on/off control: larger, red to deep red */
 .switch.master { width: 52px; height: 31px; }
 .switch.master .track { border-radius: 31px; }
 .switch.master .track::after { width: 27px; height: 27px; }
-.switch.master input:checked + .track {
+.switch.master .track::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   background: linear-gradient(135deg, #ef3540 0%, var(--accent) 50%, var(--accent-deep) 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3);
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+.switch.master input:checked + .track {
+  background: var(--accent);
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), var(--accent-glow);
 }
+.switch.master input:checked + .track::before { opacity: 1; }
 .switch.master input:checked + .track::after { transform: translateX(21px); }
 .switch.master:active input:not(:disabled) + .track::after { width: 32px; }
 .switch.master:active input:checked:not(:disabled) + .track::after { transform: translateX(16px); }
@@ -306,5 +327,6 @@ a.button:hover { text-decoration: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation: none !important; }
 }

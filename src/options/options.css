@@ -1,6 +1,7 @@
 /* Settings: grouped rows on white clear glass with line icons, red switches and chevron rows, on
    the same drifting backdrop as the popup (src/ui/common.css). Light glass in both schemes; only
    the text drawn straight on the backdrop (the header) changes colour in dark. */
+html { scroll-behavior: smooth; }   /* the "More settings" rows glide to their section */
 body { padding: 32px 20px 48px; font-size: 13.5px; }
 main { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
 
@@ -53,7 +54,7 @@ main > :nth-child(n+6) { animation-delay: 200ms; }
   letter-spacing: -0.024em;
   margin: 0 0 6px;
 }
-.card > p { margin: 4px 0 8px; line-height: 1.5; }
+.card > p { margin: 4px 0 8px; line-height: 1.5; text-wrap: pretty; }
 
 /* Option rows */
 .opt {
@@ -79,7 +80,7 @@ main > :nth-child(n+6) { animation-delay: 200ms; }
 .opt:hover::before, .opt:hover + .opt::before, .nav-row:hover::before, .nav-row:hover + .nav-row::before { opacity: 0; }
 .opt:last-child { margin-bottom: -6px; }
 .opt strong { font-size: 14px; font-weight: 600; letter-spacing: -0.014em; }
-.opt p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; }
+.opt p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; text-wrap: pretty; }
 .row.left { justify-content: flex-start; flex-wrap: wrap; }
 
 /* Fields */
@@ -118,6 +119,9 @@ code { font: 12px var(--mono); padding: 1px 6px; border-radius: 6px; color: #8f1
 
 .errors { color: var(--bad); margin: 0 0 8px; padding-left: 18px; }
 .errors:empty { display: none; }
+.errors:not(:empty) { animation: rise var(--dur-slow) var(--ease) both; }
+/* "Saved." and the other status words fade in when options.js sets them (and vanish when cleared) */
+.row.left > .muted[aria-live]:not(:empty), #lists-last:not(:empty) { animation: rise var(--dur-slow) var(--ease) both; }
 
 /* Filter lists table */
 .lists { width: 100%; border-collapse: collapse; margin: 10px 0 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -171,6 +175,7 @@ code { font: 12px var(--mono); padding: 1px 6px; border-radius: 6px; color: #8f1
 }
 .nav-row span:not(.opt-ico) { flex: 1; }
 .nav-row:hover { text-decoration: none; background: rgba(255, 255, 255, 0.6); }
+.nav-row:active { background: rgba(255, 255, 255, 0.8); transition-duration: 90ms; }
 .nav-row:hover .chev { color: var(--accent-text); transform: translateX(3px); }
 .nav-row .chev { color: var(--muted); transition: transform 420ms var(--spring), color var(--t) var(--ease); }
 main > section[id^="sec-"] { scroll-margin-top: 16px; }
@@ -219,8 +224,23 @@ main > section[id^="sec-"] { scroll-margin-top: 16px; }
 .small-qr { margin: 10px 0 2px; }
 .small-qr img { width: 132px; height: 132px; }
 .crypto { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
-.crypto summary { cursor: pointer; font-weight: 600; color: var(--fg); width: max-content; }
+.crypto summary { cursor: pointer; font-weight: 600; color: var(--fg); width: max-content; list-style: none; border-radius: 6px; transition: color var(--dur) var(--ease); }
+.crypto summary::-webkit-details-marker { display: none; }
+/* a chevron in place of the disclosure triangle: points right when closed, turns down when open */
+.crypto summary::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  margin: 0 4px 0 -2px;   /* the turned chevron is 8 px wide in its 12 px box: the label stays put */
+  vertical-align: 1px;
+  background: var(--chevron) no-repeat center / 12px 8px;
+  transform: rotate(-90deg);
+  transition: transform 420ms var(--spring);
+}
+.crypto[open] summary::before { transform: none; }
 .crypto summary:hover { color: var(--accent-text); }
+.crypto[open] > .coin-row { animation: rise var(--dur-slow) var(--ease) both; }
 .coin-row + .coin-row { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 2px; }
 .coin-label { margin: 12px 0 4px; }
 .coin { flex-wrap: wrap; gap: 8px; }

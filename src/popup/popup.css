@@ -139,7 +139,7 @@ header { padding: 0 2px; }
   border-radius: 32px;
   background: radial-gradient(closest-side, rgba(229, 34, 46, 0.30), rgba(229, 34, 46, 0));
   opacity: 0;
-  transition: opacity 320ms var(--ease);
+  transition: opacity var(--dur-slow) var(--ease);
 }
 .power input:checked + .power-tile::before { opacity: 1; animation: bloom 3.6s ease-in-out infinite; }
 @keyframes breathe {
@@ -154,7 +154,7 @@ header { padding: 0 2px; }
 .power input:focus-visible + .power-tile { outline: 2px solid var(--focus); outline-offset: 3px; }
 
 .state { margin: 8px 0 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; letter-spacing: -0.028em; line-height: 1.15; }
-.state-word { display: inline-block; transition: color 260ms var(--ease); }
+.state-word { display: inline-block; transition: color var(--dur-slow) var(--ease); }
 .state-word.on { color: var(--accent-text); }
 .state-word.off { color: var(--muted); }
 .tagline { margin: 1px 0 0; font-size: 11.5px; }
@@ -213,6 +213,8 @@ header { padding: 0 2px; }
 }
 .site-head:hover { background: rgba(255, 255, 255, 0.5); border: 0; box-shadow: none; transform: none; }
 .site-head:active { transform: none; background: rgba(255, 255, 255, 0.7); }
+/* the card clips its corners (overflow: hidden), so the focus ring goes inside */
+.site-head:focus-visible { outline-offset: -3px; border-radius: 17px; }
 .site-ico {
   display: flex;
   align-items: center;
@@ -240,7 +242,7 @@ header { padding: 0 2px; }
 .site-panel[hidden] { display: none; }
 #site-reload { display: block; width: calc(100% - 20px); margin: 0 10px 8px; padding: 5px 10px; border-radius: 999px; font-size: 12px; animation: rise 320ms var(--spring) both; }
 #site-reload[hidden] { display: none; }
-#pick-error { color: var(--bad); margin: 0 12px 8px; }
+#pick-error { color: var(--bad); margin: 0 12px 8px; animation: rise var(--dur-slow) var(--ease) both; }
 #pick-error[hidden] { display: none; }
 
 /* Quick actions: capsule buttons that lift and catch a light sweep on hover */
@@ -326,6 +328,7 @@ header { padding: 0 2px; }
 .chip-btn .ico { width: 14px; height: 14px; stroke-width: 2.2; transition: transform 520ms var(--spring-bouncy); }
 .chip-btn:hover { background: var(--accent-hover); border: 0; transform: none; box-shadow: 0 4px 10px rgba(229, 34, 46, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
 .chip-btn:hover .ico { transform: rotate(80deg); }
+.chip-btn:active { transform: scale(0.92); transition-duration: 90ms; }
 .chip-btn[hidden] { display: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; transition: background-color var(--t) var(--ease), box-shadow var(--t) var(--ease); }
 .dot.ok { background: #28a745; box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.2); }
@@ -350,7 +353,7 @@ header { padding: 0 2px; }
 }
 .heart .ico { width: 17px; height: 17px; fill: rgba(255, 255, 255, 0.28); }
 .support h2 { margin: 0; font-family: var(--font-display); font-size: 15px; line-height: 1.25; font-weight: 700; color: var(--fg); text-transform: none; letter-spacing: -0.025em; }
-.support-text { margin: 1px 0 0; font-size: 11px; line-height: 1.35; }
+.support-text { margin: 1px 0 0; font-size: 11px; line-height: 1.35; text-wrap: balance; }
 .support.highlight .support-text { display: none; }
 /* The occasional thank-you line takes the tagline's place under the title */
 .support-thanks {
@@ -443,7 +446,7 @@ header { padding: 0 2px; }
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-  transition: color 220ms var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .seg-btn .ico { width: 13px; height: 13px; }
 .seg-btn:hover { background: transparent; border: 0; box-shadow: none; transform: none; color: var(--fg); }
@@ -473,18 +476,18 @@ header { padding: 0 2px; }
   gap: 6px;
   min-width: 0;
   text-align: center;
-  transition: opacity 260ms var(--ease), transform 460ms var(--spring), visibility 0s linear 0s;
+  transition: opacity var(--dur-slow) var(--ease), transform 460ms var(--spring), visibility 0s linear 0s;
 }
 .view[hidden] {
   display: flex;
   visibility: hidden;
   opacity: 0;
   transform: translateY(6px) scale(0.98);
-  transition: opacity 150ms var(--ease), transform 150ms var(--ease), visibility 0s linear 150ms;
+  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), visibility 0s linear var(--dur-fast);
 }
 .qr-tile { display: inline-block; flex: none; padding: 5px; border-radius: 14px; background: #ffffff; line-height: 0; border: 1px solid rgba(60, 60, 67, 0.08); box-shadow: 0 0 0 0.5px rgba(60, 60, 67, 0.06), 0 6px 16px -4px rgba(60, 30, 40, 0.16); }
 .qr-tile img { display: block; width: 144px; height: 144px; }
-.view-hint { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 0; font-size: 11px; line-height: 1.35; max-width: 210px; }
+.view-hint { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 0; font-size: 11px; line-height: 1.35; max-width: 210px; text-wrap: balance; }
 .view-hint strong { font-size: 12.5px; color: var(--fg); letter-spacing: -0.012em; }
 .coin-label { margin-top: 1px; font-size: 10.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .addr-row { display: flex; align-items: center; gap: 5px; width: 100%; }
@@ -519,6 +522,8 @@ header { padding: 0 2px; }
 .copy .ico { width: 13px; height: 13px; }
 .copy.copied { color: var(--ok); border-color: rgba(31, 138, 60, 0.35); }
 .copy.copied .ico { display: none; }
+/* "Copied ✓" fades in (popup.js sets .copied with the new label) */
+.copy.copied span { animation: rise var(--dur-slow) var(--ease) both; }
 .warn-note {
   margin: 0;
   font-size: 10.5px;
