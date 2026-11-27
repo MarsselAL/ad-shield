@@ -309,8 +309,9 @@
       if (exclude.length) o.excludeMatches = exclude.slice();
       plan.push(o);
     }
-    function js(id, file, allFrames, matches) {
+    function js(id, file, allFrames, matches, fallback) {
       var o = { id: id, js: [file], matches: matches || WEB.slice(), allFrames: allFrames, runAt: 'document_start', persistAcrossSessions: true };
+      if (fallback) o.matchOriginAsFallback = true;
       if (allow.length) o.excludeMatches = allow.slice();
       plan.push(o);
     }
@@ -326,7 +327,7 @@
       if (allow.length) pu.excludeMatches = allow.slice();
       plan.push(pu);
       // The CSS catches known inline forms; this catches the other invisible full-viewport layers by computed style.
-      js('as-clickguard', 'src/content/clickguard.js', true);
+      js('as-clickguard', 'src/content/clickguard.js', true, null, true);
     }
     if (b.hideCookieBanners) css('as-css-cookies', 'rules/cosmetic/cookies_generic.css', false);
     if (b.hideCookieBanners) css('as-css-cookies-exc', 'rules/cosmetic/cookies_excepted.css', false, excExclude);
