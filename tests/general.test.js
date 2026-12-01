@@ -17,6 +17,7 @@ var manifest = JSON.parse(readFile('manifest.json'));
 var calls = { rulesets: [], dynamic: [], registered: [], unregistered: [], css: [], exec: [], toTabs: [], actionOptions: [] };
 var local = {}, session = {}, registered = [], dynamicRules = [], failDynamic = false;
 var storageListeners = [], messageListeners = [];
+var alarms = {}, alarmListeners = [];
 
 function area(store, name) {
   return {
@@ -71,6 +72,11 @@ globalThis.chrome = {
     insertCSS: function (o) { calls.css.push(o); return Promise.resolve(); },
     executeScript: function (o) { calls.exec.push(o); return Promise.resolve([{ result: 'snippet-result' }]); }
   },
+  alarms: {
+    create: function (name, o) { alarms[name] = o; return Promise.resolve(); },
+    clear: function (name) { var had = name in alarms; delete alarms[name]; return Promise.resolve(had); },
+    onAlarm: { addListener: function (fn) { alarmListeners.push(fn); } }
+  },
   tabs: {
     sendMessage: function (tabId, msg, opts) { calls.toTabs.push({ tabId: tabId, msg: msg, frameId: opts && opts.frameId }); return Promise.resolve(); },
     onRemoved: { addListener: function () {} }
@@ -83,7 +89,7 @@ globalThis.fetch = function (url) {
   return Promise.resolve({ json: function () { return Promise.resolve(JSON.parse(readFile(path))); } });
 };
 
-loadSrc('src/config.js', 'src/shared/settings.js', 'src/shared/logger.js', 'src/shared/blocking.js', 'src/shared/userfilters.js', 'src/shared/lists.js',
+loadSrc('src/config.js', 'src/shared/settings.js', 'src/shared/logger.js', 'src/shared/blocking.js', 'src/shared/userfilters.js', 'src/shared/sitemodes.js', 'src/shared/lists.js',
   'src/background/autoconsent-shim.js', 'vendor/autoconsent/autoconsent.cjs.js', 'src/background/general.js');
 var B = __TAS__.blocking;
 // The whole packaged site data, merged from rules/cosmetic/site/ (index + shards).
@@ -124,7 +130,7 @@ test('startup: enables the generated rulesets, registers CSS and page script, ba
     assert.ok(fetched.indexOf('rules/cosmetic/site/index.json') !== -1, 'registration reads the small index');
     assert.equal(fetched.filter(function (p) { return /generic\.json|site\/[0-9a-f]{2}\.json/.test(p); }).length, 0, 'no shard, no generic list at startup');
     assert.deepEqual(calls.actionOptions[0], { displayActionCountAsBadgeText: true });
-    assert.deepEqual(calls.dynamic[calls.dynamic.length - 1], { removeRuleIds: [1], addRules: [] });
+    assert.deepEqual(calls.dynamic[calls.dynamic.length - 1], { removeRuleIds: [1, 2], addRules: [] });
   });
 });
 
@@ -144,6 +150,49 @@ test('auto-reject on registers autoconsent; allowlist adds the dynamic rule and 
     var dyn = calls.dynamic[calls.dynamic.length - 1];
     assert.equal(dyn.addRules[0].action.type, 'allowAllRequests');
     assert.deepEqual(dyn.addRules[0].condition.requestDomains, ['off.example']);
+  });
+});
+
+// ------------------------------------------------------------------ per-site modes (popup)
+test('adblock-wall mode: its allowAllRequests rule (id 2) is added with the allowlist rule, page CSS still injected', function () {
+  var cssBefore = calls.css.length;
+  return chrome.storage.local.set({ siteModes: { light: ['wall.example'], pause: {} }, userFilters: { 'wall.example': ['.wall-ad'] } }).then(flush).then(function () {
+    var dyn = calls.dynamic[calls.dynamic.length - 1];
+    assert.ok(dyn.removeRuleIds.indexOf(2) !== -1 && dyn.removeRuleIds.indexOf(1) !== -1);
+    var light = dyn.addRules.filter(function (r) { return r.id === 2; })[0];
+    assert.ok(light, 'light rule added');
+    assert.equal(light.action.type, 'allowAllRequests');
+    assert.deepEqual(light.condition.requestDomains, ['wall.example']);
+    assert.ok(dyn.addRules.some(function (r) { return r.id === 1; }), 'allowlist rule kept');
+    return send({ type: 'as-page', host: 'www.wall.example', t: 3 }, { tab: { id: 12, url: 'https://www.wall.example/' }, url: 'https://www.wall.example/' });
+  }).then(function () {
+    assert.equal(calls.css.length, cssBefore + 1, 'element hiding stays on in adblock-wall mode');
+    assert.includes(calls.css[calls.css.length - 1].css, '.wall-ad{display:none!important}');
+    return chrome.storage.local.set({ siteModes: { light: [], pause: {} }, userFilters: {} }).then(flush);
+  }).then(function () {
+    var dyn = calls.dynamic[calls.dynamic.length - 1];
+    assert.notOk(dyn.addRules.some(function (r) { return r.id === 2; }), 'light rule removed');
+  });
+});
+
+test('pause for an hour: alarm set for the end; on the alarm the site leaves the allowlist', function () {
+  var now = Date.now();
+  var allow = B.normalize(local.blocking).allowlist;
+  var p = __TAS__.siteModes.pause(allow, null, 'paused.example', 3600000, now);
+  var o = { blocking: Object.assign(B.normalize(local.blocking), { allowlist: p.allowlist }), siteModes: p.modes };
+  return chrome.storage.local.set(o).then(flush).then(function () {
+    assert.ok(alarms['as-unpause'], 'alarm created');
+    assert.equal(alarms['as-unpause'].when, now + 3600000);
+    assert.ok(local.blocking.allowlist.indexOf('paused.example') !== -1);
+    // Time passes: the stored end is now in the past.
+    local.siteModes.pause['paused.example'] = Date.now() - 1;
+    alarmListeners.forEach(function (fn) { fn({ name: 'as-unpause' }); });
+    return flush();
+  }).then(flush).then(function () {
+    assert.equal(local.blocking.allowlist.indexOf('paused.example'), -1, 'back on');
+    assert.deepEqual(local.siteModes.pause, {});
+    assert.notOk(alarms['as-unpause'], 'nothing left to wait for');
+    assert.ok(local.blocking.allowlist.indexOf('off.example') !== -1, 'permanent entries untouched');
   });
 });
 
