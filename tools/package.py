@@ -16,7 +16,15 @@ zip root (no top folder) and no INSTALL.txt.
 
 Never included in either: tests/, tools/, results/, dist/, the rest of docs/, _metadata/,
 icons/source/ (the icon artwork), dotfiles, Python caches.
+
+Reproducible: both zips are byte-identical for the same source. Entries are sorted by name, every
+entry gets the same date (ZIP_DATE), the same mode (ZIP_MODE, a plain 0644 file), Unix as the
+creating system, deflate at level 9, no extra fields and no comment; file times and permissions
+on disk do not matter. main() prints the sha256 of each zip and writes dist/SHA256SUMS.
+tools/verify_build.py rebuilds the store zip from source and compares it with a zip, a .crx from
+the store or an installed extension folder (docs/REPRODUCIBLE.md).
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -31,6 +39,11 @@ EXTRA = [("docs/INSTALL.txt", "INSTALL.txt")]
 SKIP_DIRS = {"tests", "tools", "results", "dist", "docs", "__pycache__", "_metadata", ".git", ".claude"}
 # Paths under INCLUDE that the browser never needs: the full-size artwork tools/make_icons.py reads.
 SKIP_PATHS = {"icons/source"}
+# Fixed metadata for every zip entry (reproducible builds): 1980-01-01 00:00 is the earliest date
+# the zip format can store; 0o100644 is a plain file, readable by all, writable by the owner.
+ZIP_DATE = (1980, 1, 1, 0, 0, 0)
+ZIP_MODE = 0o100644
+ZIP_LEVEL = 9
 
 
 def files_to_zip(root=ROOT):
@@ -89,20 +102,43 @@ def support_text(info):
     return text
 
 
+def _zip_info(name):
+    """A ZipInfo with fixed date, mode, system and compression (nothing from the file on disk)."""
+    info = zipfile.ZipInfo(name, date_time=ZIP_DATE)
+    info.create_system = 3
+    info.external_attr = ZIP_MODE << 16
+    info.compress_type = zipfile.ZIP_DEFLATED
+    return info
+
+
+def sha256_file(path):
+    """Hex sha256 of a file."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _write_zip(out, entries, root, install_name=None):
     missing = [p for p, _ in entries if not os.path.isfile(p)]
     if missing:
         raise FileNotFoundError("missing: %s" % ", ".join(missing))
+    names = [n for _, n in entries]
+    if len(names) != len(set(names)):
+        raise ValueError("duplicate names in the zip")
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     support = support_text(_build_module().donate_info(root)) if install_name else ""
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for path, name in entries:
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=ZIP_LEVEL) as z:
+        for path, name in sorted(entries, key=lambda e: e[1]):
             if support and name == install_name:
                 with open(path, encoding="utf-8") as fh:
                     text = fh.read().rstrip("\n")
-                z.writestr(name, text + "\n\n" + support)
+                data = (text + "\n\n" + support).encode("utf-8")
             else:
-                z.write(path, name)
+                with open(path, "rb") as fh:
+                    data = fh.read()
+            z.writestr(_zip_info(name), data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=ZIP_LEVEL)
     return len(entries)
 
 
@@ -128,6 +164,12 @@ def main():
     store = os.path.join(ROOT, "dist", "adbrake-%s-store.zip" % version)
     count = build_store_zip(store)
     print("wrote %s (%d files); upload it to the extension store" % (os.path.relpath(store, ROOT), count))
+    sums = ["%s  %s" % (sha256_file(p), os.path.basename(p)) for p in (out, store)]
+    with open(os.path.join(ROOT, "dist", "SHA256SUMS"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(sums) + "\n")
+    print("sha256 (also in dist/SHA256SUMS):")
+    for line in sums:
+        print("  " + line)
     return 0
 
 
