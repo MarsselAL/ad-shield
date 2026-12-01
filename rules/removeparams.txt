@@ -1,7 +1,8 @@
 # Ad Shield tracking-parameter list (our own list, MIT licence, like the rest of the code).
-# Names in the sections marked [Brave] and [DDG] were taken from Brave's query-filter.json
-# (brave/adblock-lists, MPL-2.0) and DuckDuckGo's tracking-parameters.json
-# (duckduckgo/privacy-configuration, Apache-2.0), checked 2026-11-25; see rules/NOTICE.md.
+# Names in the sections marked [Brave] and [DDG] were taken from Brave's query-filter.json and
+# clean-urls.json (brave/adblock-lists, MPL-2.0; checked 2026-11-25 and 2026-12-01) and
+# DuckDuckGo's tracking-parameters.json (duckduckgo/privacy-configuration, Apache-2.0, checked
+# 2026-11-25); see rules/NOTICE.md.
 # Turned into rules/removeparam.json by tools/removeparam.py (run python3 -I tools/build_rules.py
 # --curated-only to rebuild it offline).
 #
@@ -129,6 +130,155 @@ hmb_campaign       # campaign tag (DDG list)
 hmb_source         # source tag (DDG list)
 hmb_medium         # medium tag (DDG list)
 
+# --- More campaign, ad-click and e-mail tags [Brave clean-urls.json, global entries] ---
+utm_ad                 # UTM campaign tag variant
+utm_affiliate          # UTM campaign tag variant
+utm_ag                 # UTM campaign tag variant
+utm_campaigncode       # UTM campaign tag variant
+utm_campaignid         # UTM campaign tag variant
+utm_channel            # UTM campaign tag variant
+utm_creative           # UTM campaign tag variant
+utm_creative_format    # UTM campaign tag variant
+utm_custom1            # UTM campaign tag variant
+utm_custom2            # UTM campaign tag variant
+utm_device             # UTM campaign tag variant
+utm_emcid              # UTM campaign tag variant
+utm_emmid              # UTM campaign tag variant
+utm_internal           # UTM campaign tag variant
+utm_keyword            # UTM campaign tag variant
+utm_mailing            # UTM campaign tag variant
+utm_marketing_tactic   # UTM campaign tag variant
+utm_product            # UTM campaign tag variant
+utm_serial             # UTM campaign tag variant
+utm_session            # UTM campaign tag variant
+utm_siteid             # UTM campaign tag variant
+utm_source_platform    # UTM campaign tag variant
+utm_supplier           # UTM campaign tag variant
+utm_umguk              # UTM campaign tag variant
+utm_userid             # UTM campaign tag variant
+mtm_campaign           # Matomo (Piwik) campaign tag
+mtm_content            # Matomo (Piwik) campaign tag
+mtm_group              # Matomo (Piwik) campaign tag
+mtm_keyword            # Matomo (Piwik) campaign tag
+mtm_kwd                # Matomo (Piwik) campaign tag
+mtm_medium             # Matomo (Piwik) campaign tag
+mtm_placement          # Matomo (Piwik) campaign tag
+mtm_source             # Matomo (Piwik) campaign tag
+piwik_campaign         # Matomo (Piwik) campaign tag
+piwik_kwd              # Matomo (Piwik) campaign tag
+pk_campaign            # Matomo (Piwik) campaign tag
+pk_content             # Matomo (Piwik) campaign tag
+pk_cpn                 # Matomo (Piwik) campaign tag
+pk_keyword             # Matomo (Piwik) campaign tag
+pk_kwd                 # Matomo (Piwik) campaign tag
+pk_medium              # Matomo (Piwik) campaign tag
+pk_source              # Matomo (Piwik) campaign tag
+gad_source             # Google Ads landing-page tag
+gad_campaignid         # Google Ads landing-page tag
+hsa_acc                # HubSpot ads tracking
+hsa_ad                 # HubSpot ads tracking
+hsa_cam                # HubSpot ads tracking
+hsa_grp                # HubSpot ads tracking
+hsa_kw                 # HubSpot ads tracking
+hsa_la                 # HubSpot ads tracking
+hsa_mt                 # HubSpot ads tracking
+hsa_net                # HubSpot ads tracking
+hsa_ol                 # HubSpot ads tracking
+hsa_src                # HubSpot ads tracking
+hsa_tgt                # HubSpot ads tracking
+hsa_ver                # HubSpot ads tracking
+cm_cr                  # IBM / Acoustic Coremetrics marketing tag
+cm_me                  # IBM / Acoustic Coremetrics marketing tag
+cm_re                  # IBM / Acoustic Coremetrics marketing tag
+cm_sp                  # IBM / Acoustic Coremetrics marketing tag
+cm_mmc                 # IBM / Acoustic Coremetrics marketing tag
+cm_mmca1               # IBM / Acoustic Coremetrics marketing tag
+cm_mmca2               # IBM / Acoustic Coremetrics marketing tag
+cm_mmca3               # IBM / Acoustic Coremetrics marketing tag
+cm_mmca4               # IBM / Acoustic Coremetrics marketing tag
+cm_mmca5               # IBM / Acoustic Coremetrics marketing tag
+cm_mmca6               # IBM / Acoustic Coremetrics marketing tag
+cm_mmca7               # IBM / Acoustic Coremetrics marketing tag
+cm_mmca8               # IBM / Acoustic Coremetrics marketing tag
+cm_mmca9               # IBM / Acoustic Coremetrics marketing tag
+cm_mmca10              # IBM / Acoustic Coremetrics marketing tag
+cm_mmca11              # IBM / Acoustic Coremetrics marketing tag
+cm_mmca12              # IBM / Acoustic Coremetrics marketing tag
+cm_mmca13              # IBM / Acoustic Coremetrics marketing tag
+cm_mmca14              # IBM / Acoustic Coremetrics marketing tag
+cm_mmca15              # IBM / Acoustic Coremetrics marketing tag
+ircid                  # Impact (affiliate) tracking
+irgwc                  # Impact (affiliate) tracking
+ir_adid                # Impact (affiliate) tracking
+ir_campaignid          # Impact (affiliate) tracking
+ir_partnerid           # Impact (affiliate) tracking
+yadclid                # Yandex Direct click / order id
+yadordid               # Yandex Direct click / order id
+cx_click               # Cxense / Piano recommendation click tag
+cx_recsOrder           # Cxense / Piano recommendation click tag
+cx_recsWidget          # Cxense / Piano recommendation click tag
+at_campaign            # AT Internet / Piano Analytics campaign tag
+at_campaign_type       # AT Internet / Piano Analytics campaign tag
+at_channel             # AT Internet / Piano Analytics campaign tag
+at_creation            # AT Internet / Piano Analytics campaign tag
+at_custom1             # AT Internet / Piano Analytics campaign tag
+at_custom2             # AT Internet / Piano Analytics campaign tag
+at_custom3             # AT Internet / Piano Analytics campaign tag
+at_custom4             # AT Internet / Piano Analytics campaign tag
+at_detail_placement    # AT Internet / Piano Analytics campaign tag
+at_emailtype           # AT Internet / Piano Analytics campaign tag
+at_format              # AT Internet / Piano Analytics campaign tag
+at_general_placement   # AT Internet / Piano Analytics campaign tag
+at_identifier          # AT Internet / Piano Analytics campaign tag
+at_link                # AT Internet / Piano Analytics campaign tag
+at_link_id             # AT Internet / Piano Analytics campaign tag
+at_link_origin         # AT Internet / Piano Analytics campaign tag
+at_link_type           # AT Internet / Piano Analytics campaign tag
+at_medium              # AT Internet / Piano Analytics campaign tag
+at_network             # AT Internet / Piano Analytics campaign tag
+at_platform            # AT Internet / Piano Analytics campaign tag
+at_ptr_name            # AT Internet / Piano Analytics campaign tag
+at_send_date           # AT Internet / Piano Analytics campaign tag
+at_term                # AT Internet / Piano Analytics campaign tag
+at_type                # AT Internet / Piano Analytics campaign tag
+at_variant             # AT Internet / Piano Analytics campaign tag
+s_campaign             # Adobe Analytics campaign tag
+et_cid                 # Salesforce / ExactTarget e-mail tracking
+et_lid                 # Salesforce / ExactTarget e-mail tracking
+ml_sub                 # MailerLite subscriber id / hash
+ml_sub_hash            # MailerLite subscriber id / hash
+ck_subscriber_id       # Kit (ConvertKit) subscriber id
+_kx                    # Klaviyo e-mail recipient id
+nb_adid                # Nextbrain ad tracking
+nb_aname               # Nextbrain ad tracking
+nb_asize               # Nextbrain ad tracking
+nb_atype               # Nextbrain ad tracking
+nb_cid                 # Nextbrain ad tracking
+nb_mtype               # Nextbrain ad tracking
+nb_partner_name        # Nextbrain ad tracking
+nb_partner_shared_id   # Nextbrain ad tracking
+nb_pid                 # Nextbrain ad tracking
+nb_platform            # Nextbrain ad tracking
+nb_product_sku         # Nextbrain ad tracking
+sc_lid                 # e-mail link tracking (Brave list)
+sc_llid                # e-mail link tracking (Brave list)
+sc_src                 # e-mail link tracking (Brave list)
+ss_campaign_id         # Squarespace e-mail campaign tag
+ss_campaign_name       # Squarespace e-mail campaign tag
+ss_campaign_sent_date  # Squarespace e-mail campaign tag
+ss_source              # Squarespace e-mail campaign tag
+tw_source              # Twitter / X ads campaign tag
+tw_adid                # Twitter / X ads campaign tag
+tw_campaign            # Twitter / X ads campaign tag
+tw_term                # Twitter / X ads campaign tag
+tw_content             # Twitter / X ads campaign tag
+tw_kwdid               # Twitter / X ads campaign tag
+ex_cid                 # e-mail campaign id (Brave list)
+eblastId               # e-mail blast id (Brave list)
+hootPostID             # Hootsuite post id
+usqp                   # Google AMP viewer tag
+guccounter             # Yahoo consent page: redirect counter
+
 # Deliberately NOT listed:
 #   mkt_tok   Marketo: also identifies the reader on unsubscribe / preference pages; removing it
 #             can break unsubscribing from e-mail.
@@ -138,3 +288,6 @@ hmb_medium         # medium tag (DDG list)
 #             Instagram); this list has no per-site scoping, so they stay.
 #   __s       Drip e-mail id, but too short and ambiguous to remove everywhere.
 #   fb_comment_id  Facebook comments plugin: links straight to one comment on the page.
+#   clickid   generic; ad-network redirect hops use it as the key to the destination.
+#   h_sid, h_slt  Brave removes these everywhere except app.hive.co; no per-site exclusions here.
+#   utm_social-type, brave-*  not plain names (hyphen) / Brave's own ad tags.

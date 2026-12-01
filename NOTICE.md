@@ -12,7 +12,7 @@ AdBrake's own code is MIT licensed (see `LICENSE`). The package also contains:
    Mozilla Public License 2.0, full text in `vendor/autoconsent/LICENSE`. Version, tarball URL,
    integrity hash and file hashes: `vendor/autoconsent/VERSION.json`.
 3. **Tracking-parameter names** in `rules/removeparams.txt`: some taken from Brave's
-   `query-filter.json` (brave/adblock-lists, MPL-2.0) and DuckDuckGo's
+   `query-filter.json` and `clean-urls.json` (brave/adblock-lists, MPL-2.0) and DuckDuckGo's
    `tracking-parameters.json` (duckduckgo/privacy-configuration, Apache-2.0). Names only; the
    list itself is our own (MIT). Details: `rules/NOTICE.md`.
 4. **Global Privacy Control** (`src/content/gpc.js`, `rules/gpc.json`): our own code (MIT),

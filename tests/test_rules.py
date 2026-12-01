@@ -443,6 +443,24 @@ class Removeparam(unittest.TestCase):
         for n in ("s", "t", "a", "si", "ref_src", "ref_url", "stkn", "__s", "fb_comment_id", "mkt_tok", "ref", "source"):
             self.assertNotIn(n, built)
 
+    def test_names_from_brave_clean_urls(self):
+        """Global entries of Brave's clean-urls.json (MPL-2.0, checked 2026-12-01): Matomo, UTM
+        variants, Google Ads, HubSpot, Impact, AT Internet ... tags are removed, each with its own
+        ?name= / &name= trigger; the generic clickid, the Hive pair Brave exempts on one site and
+        the hyphenated names are not."""
+        with open(os.path.join(ROOT, R.OUTPUT), encoding="utf-8") as fh:
+            rules = json.load(fh)
+        built = rules[0]["action"]["redirect"]["transform"]["queryTransform"]["removeParams"]
+        filters = {r["condition"]["urlFilter"] for r in rules}
+        for n in ("mtm_source", "mtm_campaign", "pk_campaign", "piwik_campaign", "utm_source_platform", "utm_creative_format",
+                  "gad_source", "gad_campaignid", "hsa_acc", "cm_mmc", "irgwc", "yadclid", "at_medium", "_kx",
+                  "ck_subscriber_id", "tw_adid", "hootPostID", "guccounter", "usqp"):
+            self.assertIn(n, built)
+            self.assertTrue({"?%s=" % n, "&%s=" % n} <= filters, n)
+        for n in ("clickid", "h_sid", "h_slt", "utm_social-type", "brave-campaign-id"):
+            self.assertNotIn(n, built)
+        self.assertEqual(len(built), len(set(built)), "no duplicate names")
+
 
 class Unwrap(unittest.TestCase):
     ONE = ("# c\nrule amp\nsource test\n"

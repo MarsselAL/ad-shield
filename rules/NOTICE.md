@@ -37,7 +37,7 @@ published lists, checked on 2026-11-25; the sections that use them are marked `[
 
 | Source | Licence |
 |---|---|
-| Brave `brave-lists/query-filter.json` (https://github.com/brave/adblock-lists), global entry only | Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/) |
+| Brave `brave-lists/query-filter.json` and `brave-lists/clean-urls.json` (https://github.com/brave/adblock-lists), global (`*://*/*`) entries only; `clean-urls.json` checked 2026-12-01 | Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/) |
 | DuckDuckGo `features/tracking-parameters.json` (https://github.com/duckduckgo/privacy-configuration) | Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0) |
 
 Attribution: **Brave Software, Inc.** and **DuckDuckGo, Inc.** Only the parameter names were
