@@ -187,11 +187,11 @@ def main():
     if os.path.isfile(pop):
         picker_files = re.findall(r"files: \[([^\]]*)\]", open(pop, encoding="utf-8").read())
         names = re.findall(r"'([^']+)'", picker_files[0]) if picker_files else []
-        check(names == ["src/shared/selector.js", "src/content/picker.js"],
-              "popup.js must inject exactly src/shared/selector.js then src/content/picker.js, got %s" % names)
+        want = ["src/shared/selector.js", "src/shared/pickerguard.js", "src/content/picker.js"]
+        check(names == want, "popup.js must inject exactly %s, got %s" % (want, names))
         for f in names:
             exists(f, "element picker file")
-    for f in ("src/content/picker.js", "src/shared/selector.js", "src/shared/userfilters.js"):
+    for f in ("src/content/picker.js", "src/shared/selector.js", "src/shared/pickerguard.js", "src/shared/userfilters.js"):
         p = exists(f, "element picker / My filters source")
         if os.path.isfile(p):
             check(not re.search(r"https?://[A-Za-z0-9]", open(p, encoding="utf-8").read()), "%s must not contain URLs" % f)
