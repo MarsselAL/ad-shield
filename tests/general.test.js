@@ -218,6 +218,24 @@ test('autoconsent init: compact rules and an opt-out config sent to the frame', 
   });
 });
 
+test('autoconsent init: config names exactly the options the vendored library knows', function () {
+  // normalizeConfig() in vendor/autoconsent/autoconsent.cjs.js silently drops unknown keys and
+  // fills missing ones with its defaults; a re-vendor that adds or renames an option must show
+  // up here so general.js acConfig is reviewed (tools/vendor_autoconsent.py).
+  var src = readFile('vendor/autoconsent/autoconsent.cjs.js');
+  var block = /const defaultConfig = \{([\s\S]*?)\n  \};/.exec(src);
+  assert.ok(block, 'defaultConfig found in the vendored library');
+  var known = [];
+  block[1].replace(/^    ([A-Za-z]+):/gm, function (m, k) { known.push(k); return m; });
+  assert.ok(known.length >= 10, 'parsed ' + known.length + ' options');
+  calls.toTabs = [];
+  return send({ type: 'init', url: 'https://www.1news.co.nz/' }).then(function () {
+    var cfg = calls.toTabs[0].msg.config;
+    assert.deepEqual(Object.keys(cfg).sort(), known.slice().sort());
+    assert.deepEqual(Object.keys(cfg.logs).sort(), ['detectionsteps', 'errors', 'evals', 'lifecycle', 'messages', 'rulesteps', 'waits']);
+  });
+});
+
 test('autoconsent eval: runs the named snippet in the MAIN world and answers with evalResp', function () {
   var name = Object.keys(self.module.exports.evalSnippets)[0];
   calls.toTabs = [];

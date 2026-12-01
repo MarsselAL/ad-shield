@@ -380,6 +380,16 @@
     EVAL_KROWN_COOKIE_BANNER_TEST: () => localStorage.getItem("krown-cookie-banner") === "true",
     // the decline handler listens for mouseup/touchend, which element.click() does not dispatch
     EVAL_LETHPOLYTECH_DECLINE: () => document.querySelector(".consent-banner .cookie-decline").dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, view: window })) || true,
+    // reading a cross-origin parent's document throws
+    EVAL_MERCADOLIBRE_CROSS_ORIGIN_PARENT: () => {
+      try {
+        return !window.parent.document;
+      } catch (e) {
+        return true;
+      }
+    },
+    // the embedded preferences page saves its current toggles on this message, normally sent by the parent's Save button
+    EVAL_MERCADOLIBRE_SAVE: () => window.postMessage({ eventName: "saveCookiesPreference" }, "*") || true,
     EVAL_MICROSOFT_0: () => Array.from(document.querySelectorAll("div > button")).filter((el) => el.innerText.match("Reject|Ablehnen"))[0].click() || true,
     EVAL_MICROSOFT_1: () => Array.from(document.querySelectorAll("div > button")).filter((el) => el.innerText.match("Accept|Annehmen"))[0].click() || true,
     EVAL_MICROSOFT_2: () => !!document.cookie.match("MSCC|GHCC"),
@@ -395,14 +405,12 @@
       window.OneTrust.RejectAll();
       return true;
     },
-    EVAL_NHNIEUWS_TEST: () => !!localStorage.getItem("psh:cookies-seen"),
     EVAL_OSANO_DETECT: () => !!window.Osano?.cm?.dialogOpen,
     EVAL_PANDECTES_TEST: () => document.cookie.includes("_pandectes_gdpr=") && JSON.parse(
       atob(
         document.cookie.split(";").find((s) => s.trim().startsWith("_pandectes_gdpr")).split("=")[1]
       )
     ).status === "deny",
-    EVAL_POSTHOG_TEST: () => localStorage.getItem("cookie_consent") === "acknowledged",
     EVAL_POVR_GOBACK: () => window.history.back() || true,
     EVAL_PUBTECH_0: () => document.cookie.includes("euconsent-v2") && (document.cookie.match(/.YAAAAAAAAAAA/) || document.cookie.match(/.aAAAAAAAAAAA/) || document.cookie.match(/.YAAACFgAAAAA/)),
     EVAL_SHOPIFY_TEST: () => document.cookie.includes("gdpr_cookie_consent=0") || document.cookie.includes("_tracking_consent=") && JSON.parse(
@@ -410,6 +418,14 @@
         document.cookie.split(";").find((s) => s.trim().startsWith("_tracking_consent")).split("=")[1]
       )
     ).purposes.a === false,
+    EVAL_SKYSCANNER_TEST: () => {
+      const value = document.cookie.match(/_ketch_consent_v1_=([^;]+)/)?.[1];
+      try {
+        return JSON.parse(atob(decodeURIComponent(value))).advertising_and_related_technologies.status === "denied";
+      } catch (e) {
+        return false;
+      }
+    },
     EVAL_SIRDATA_UNBLOCK_SCROLL: () => {
       document.documentElement.classList.forEach((cls) => {
         if (cls.startsWith("sd-cmp-")) document.documentElement.classList.remove(cls);
@@ -511,7 +527,7 @@
     /accept all cookies/gi,
     /\breject non-(?:essential|necessary)\b/gi,
     /\bwhich (?:types? of )?cookies (?:that )?you (?:accept|allow|want)\b/gi,
-    /\bstores? cookies on your (?:device|computer|browser)\b/gi,
+    /\b(?:stores?|places?) cookies on your (?:device|computer|browser)\b/gi,
     /\byour consent to (?:collect|use|store|process|set)\b/gi,
     /\byou agree to (?:our |the )?cookie use\b/gi,
     /\bblocking some types of cookies\b/gi,
@@ -837,9 +853,12 @@
     /(?:cookie|クッキー).{0,20}を(?:使用|利用)/gi,
     // e.g. "閲覧履歴を外部サービスに送信"
     /(?:閲覧履歴|端末情報|利用者情報).{0,30}を外部(?:サービス|事業者|に|へ)/gi,
+    // Chinese (ZH), traditional and simplified
+    // e.g. "我們使用Cookies為您提供更好的體驗", "本网站使用 cookie"
+    /(?:我們|我们|網站|网站|本站)(?:會|会)?使用\s?cookies?/gi,
     // Danish (DA)
-    // e.g. "vi bruger cookies", "hjemmesiden bruger cookies til at ..."
-    /\b(?:bruger|anvender|benytter) cookies\b/gi,
+    // e.g. "vi bruger cookies", "hjemmesiden bruger cookies til at ...", "vi bruger nødvendige sessionscookies"
+    /\b(?:bruger|anvender|benytter) (?:\S+ ){0,2}?\S*cookies\b/gi,
     // Norwegian (NO)
     // e.g. "vi bruker informasjonskapsler", "kan vi bruke valgfrie informasjonskapsler", "nettstedet bruker cookies"
     /\b(?:vi|nettstedet|nettsiden|siden)\s+bruker?\s.{0,60}?(?:informasjonskapsler|cookies)/gi,
@@ -1513,7 +1532,9 @@
     // Japanese (JA)
     // e.g. "閉じる" (close), "確認" / "確認しました" (confirmed), "了解" (understood), "確認して閉じる";
     // not "同意して閉じる" (agree and close) or the verb "確認する" (confirm)
-    /^(確認|了解)(しました)?$|^((確認|了解)して)?閉じる$/
+    /^(確認|了解)(しました)?$|^((確認|了解)して)?閉じる$/,
+    // Chinese (ZH), e.g. "我知道了" / "知道了" (got it), "我了解了" (understood)
+    /^(我)?(知道了|了解了?|明白了?)[!！.。]*$/
   ];
 
   // lib/heuristic-negatives.ts
@@ -1913,7 +1934,8 @@
     ["tekniker "],
     ["cookie", "\u30AF\u30C3\u30AD\u30FC"],
     ["\u95B2\u89A7\u5C65\u6B74", "\u7AEF\u672B\u60C5\u5831", "\u5229\u7528\u8005\u60C5\u5831"],
-    [" cookies"],
+    ["cookie"],
+    ["cookies"],
     ["informasjonskapsler", "cookies"],
     ["vi benytter"],
     ["bruk av "],
@@ -3250,7 +3272,11 @@
     async detectPopup() {
       if (this.elementVisible("#cmpbox .cmpmore", "any")) {
         return true;
-      } else if (this.apiAvailable) {
+      }
+      if (!this.apiAvailable && this.elementVisible("#cmpbox", "any")) {
+        this.apiAvailable = await this.mainWorldEval("EVAL_CONSENTMANAGER_1");
+      }
+      if (this.apiAvailable) {
         await this.wait(500);
         return await this.mainWorldEval("EVAL_CONSENTMANAGER_2");
       }

@@ -25,8 +25,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VERSION = "18.11.0"  # published 2026-11-25
-INTEGRITY = "sha512-kaIyKo5mRGbCqH5yP8IYfj81uo2p9f4koWTfc7TVuZirIsSQIXKQ0Q+oooLGa14VIlajeR3iV5lywpQIALDA2w=="
+VERSION = "18.15.0"  # published 2026-12-01
+INTEGRITY = "sha512-13gqaYWIblM65fgtipCLCOpbEJW9sUUnSwSInYwJs5WkGV0KYd/zybd+rTG0ukMQYtZTGQHGQJRQzH7aQhecpQ=="
 TARBALL = "https://registry.npmjs.org/@duckduckgo/autoconsent/-/autoconsent-%s.tgz" % VERSION
 FILES = {
     "package/dist/addon-mv3/content.bundle.js": "content.bundle.js",
