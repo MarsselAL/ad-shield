@@ -24,7 +24,8 @@ AdBrake's own code is MIT licensed (see `LICENSE`). The package also contains:
    Copyright (c) 2021-2023 Duck Duck Go, Inc., Apache License 2.0; `ga.js` unmodified, `gpt.js`
    with one changed line (noted in its header). The licence file is
    `src/surrogates/LICENSE-duckduckgo.md`. The other surrogates (`analytics.js`, `gtm.js`,
-   `adsbygoogle.js`, `ima3.js`, `noop.js`) are our own code (MIT), written from the public APIs.
+   `adsbygoogle.js`, `apstag.js`, `ima3.js`, `noop.js`) are our own code (MIT), written from the
+   public APIs.
 6. **Link-unwrapping patterns** in `rules/unwrap.txt` (built into `rules/unwrap.json`): follow
    DuckDuckGo's `amp-links.json` (duckduckgo/privacy-configuration, Apache-2.0) and Brave's
    `debounce.json` (brave/adblock-lists, MPL-2.0). Patterns only, rewritten as our own DNR rules;
