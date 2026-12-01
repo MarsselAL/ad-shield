@@ -265,7 +265,10 @@ def wait_extension(cdp, ext_id):
     if sw:
         sw_sid = lt.attach(cdp, sw["targetId"])
         for _ in range(40):
-            registered = cdp.evaluate(sw_sid, yt.SW_SCRIPTS_JS)
+            try:
+                registered = cdp.evaluate(sw_sid, yt.SW_SCRIPTS_JS)
+            except lt.CDPError:  # the worker can be attached before its `chrome` API exists
+                registered = None
             if registered and "as-scriptlets" in registered:
                 break
             time.sleep(0.25)
