@@ -47,7 +47,7 @@ function plainHttps(url) {
 
 test('one rule per entry, page loads only, https targets, anchored filters', function () {
   assert.equal(RULES.length, ENTRIES.length);
-  assert.equal(RULES.length, 4);
+  assert.equal(RULES.length, 5);
   RULES.forEach(function (r) {
     assert.deepEqual(r.condition.resourceTypes, ['main_frame'], 'rule ' + r.id);
     assert.equal(r.action.type, 'redirect');
@@ -92,4 +92,14 @@ test('known AMP examples from both sources', function () {
     'nested AMP wrappers unwrap in two hops');
   assert.equal(step('https://www.google.com/amp/s/example.com@evil.example/'), null, 'user@host is never produced');
   assert.equal(step('https://www.google.com/amp/s/data:text/html,x'), null);
+});
+
+test('Google /url click hop: only a plain https target is taken, never a %-encoded one', function () {
+  assert.equal(follow('https://www.google.com/url?q=https://www.example.com/a/b&sa=D&usg=x'), 'https://www.example.com/a/b');
+  assert.equal(follow('https://www.google.com/url?q=https://www.google.com/amp/s/example.org/&sa=D'), 'https://example.org/',
+    'a Google hop to an AMP page unwraps both');
+  assert.equal(step('https://www.google.com/url?q=https%3A%2F%2Fexample.com%2F'), null, 'encoded: Google decodes it');
+  assert.equal(step('https://www.google.com/url?q=https://example.com/x%20y'), null, 'any escape: left to Google');
+  assert.equal(step('https://www.google.com/url?q=http://example.com/'), null, 'never upgrades an http target');
+  assert.equal(step('https://www.google.com/url?q=https://example.com@evil.example/'), null);
 });

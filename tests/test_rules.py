@@ -518,7 +518,7 @@ class Unwrap(unittest.TestCase):
             committed = json.load(fh)
         self.assertEqual(committed, U.build_rules(entries), "run python3 -I tools/build_rules.py --curated-only")
         self.assertEqual(dnr_schema.unwrap_ruleset_errors(committed), [])
-        self.assertEqual([e["name"] for e in entries], ["google-amp", "ampproject-cache", "yandex-turbo", "y2u-shortener"])
+        self.assertEqual([e["name"] for e in entries], ["google-amp", "ampproject-cache", "yandex-turbo", "y2u-shortener", "google-url-hop"])
         self.assertTrue(all(len(e["tests"]) >= 2 and e["misses"] for e in entries))
 
     def test_matcher_agrees_with_the_tool(self):
