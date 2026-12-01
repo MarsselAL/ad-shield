@@ -218,6 +218,19 @@ test('autoconsent init: compact rules and an opt-out config sent to the frame', 
   });
 });
 
+test('autoconsent init: Didomi, InMobi / Quantcast and Sourcepoint reject rules reach any site', function () {
+  // The big CMPs are matched by their own DOM, not by site, so a page on an unlisted host must get
+  // their compact rules (Sourcepoint's message frame is handled by the built-in Sourcepoint-frame
+  // class, which needs no compact rule).
+  calls.toTabs = [];
+  return send({ type: 'init', url: 'https://news.example-unlisted.test/article' }).then(function () {
+    var compact = calls.toTabs[0].msg.rules.compact;
+    var names = compact.r.map(function (r) { return r[1]; });
+    ['didomi', 'inmobi', 'quantcast', 'sourcepoint-top'].forEach(function (n) { assert.ok(names.indexOf(n) !== -1, n); });
+    assert.includes(readFile('vendor/autoconsent/autoconsent.cjs.js'), 'this.name = "Sourcepoint-frame"');
+  });
+});
+
 test('autoconsent init: config names exactly the options the vendored library knows', function () {
   // normalizeConfig() in vendor/autoconsent/autoconsent.cjs.js silently drops unknown keys and
   // fills missing ones with its defaults; a re-vendor that adds or renames an option must show
