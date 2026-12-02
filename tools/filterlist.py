@@ -120,13 +120,20 @@ def classify(line):
 
 
 def split_options(text):
-    """Split `pattern$options`. A `$` inside a regex pattern is not an option separator."""
-    i = text.rfind("$")
-    if i <= 0 and not text.startswith("$"):
-        return text, ""
-    cand = text[i + 1:]
-    if cand and _OPTIONS_RE.match(cand) and not (text.startswith("/") and cand.endswith("/")):
-        return text[:i], cand
+    """Split `pattern$options` at the first `$` whose remainder is a well-formed option list (an
+    option value may itself hold `$`, as $removeparam=/^x$/ does). In a regex pattern (/.../)
+    options can only start right after its closing `/`, so a `$` anchor inside it never splits."""
+    dollars = [i for i, ch in enumerate(text) if ch == "$"]
+    if text.startswith("/"):
+        for i in dollars:
+            if i > 1 and text[i - 1] == "/" and _OPTIONS_RE.match(text[i + 1:]):
+                return text[:i], text[i + 1:]
+        if text.endswith("/") and len(text) > 2:
+            return text, ""  # a regex literal with no options
+    for i in dollars:
+        cand = text[i + 1:]
+        if cand and _OPTIONS_RE.match(cand):
+            return text[:i], cand
     return text, ""
 
 
@@ -167,6 +174,11 @@ def parse_network(text):
     pattern, opts = split_options(body)
     if " " in pattern or "\t" in pattern:
         raise Skip("whitespace")
+    is_regex = pattern.startswith("/") and pattern.endswith("/") and len(pattern) > 2
+    if not is_regex and "$" in pattern:
+        raise Skip("dollar-in-pattern")  # malformed options (e.g. a doubled $domain=)
+    if not is_regex and "#" in pattern:
+        raise Skip("hash-in-pattern")  # Chrome never sends the #fragment: the rule could never match
     cond = {}
     domain_type = None
     types, excl_types = set(), set()
@@ -387,7 +399,7 @@ def parse_cosmetic(domains, marker, selector):
     low = sel.lower()
     if any(mk in low for mk in PROCEDURAL_MARKERS):
         raise Skip("procedural-or-scriptlet")
-    if "\n" in sel or "\r" in sel or not _balanced(sel):
+    if "\n" in sel or "\r" in sel or not _balanced(sel) or not _hashes_ok(sel):
         raise Skip("bad-selector")
     inc, exc = parse_domain_list(domains, ",") if domains.strip() else ([], [])
     return marker == "#@#", inc, exc, sel
@@ -422,6 +434,37 @@ def _balanced(sel):
         if depth["("] < 0 or depth["["] < 0:
             return False
     return quote is None and depth["("] == 0 and depth["["] == 0
+
+
+def _hashes_ok(sel):
+    """Every `#` outside quotes and [attribute] brackets starts an id (`#` + name start). A doubled
+    `##` (from "example.com####.ad") or a bare `#` is not CSS, and one bad selector voids a whole
+    comma-joined CSS rule."""
+    quote = None
+    depth = 0
+    esc = False
+    for i, ch in enumerate(sel):
+        if esc:
+            esc = False
+            continue
+        if ch == "\\":
+            esc = True
+            continue
+        if quote:
+            if ch == quote:
+                quote = None
+            continue
+        if ch in "\"'":
+            quote = ch
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+        elif ch == "#" and depth == 0:
+            nxt = sel[i + 1:i + 2]
+            if not nxt or not (nxt.isalpha() or nxt in "_-\\" or not nxt.isascii()):
+                return False
+    return True
 
 
 class CosmeticCollector:

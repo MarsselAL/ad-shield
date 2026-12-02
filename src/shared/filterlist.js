@@ -240,11 +240,22 @@
     return ['network', s];
   }
 
+  // First "$" whose remainder is a well-formed option list (a value may hold "$", as
+  // $removeparam=/^x$/ does); in a /regex/ pattern only right after its closing "/".
   function splitOptions(text) {
-    var i = text.lastIndexOf('$');
-    if (i <= 0 && !startsWith(text, '$')) return [text, ''];
-    var cand = text.slice(i + 1);
-    if (cand && OPTIONS_RE.test(cand) && !(startsWith(text, '/') && endsWith(cand, '/'))) return [text.slice(0, i), cand];
+    var dollars = [], i;
+    for (i = 0; i < text.length; i++) if (text.charAt(i) === '$') dollars.push(i);
+    if (startsWith(text, '/')) {
+      for (i = 0; i < dollars.length; i++) {
+        var d = dollars[i];
+        if (d > 1 && text.charAt(d - 1) === '/' && OPTIONS_RE.test(text.slice(d + 1))) return [text.slice(0, d), text.slice(d + 1)];
+      }
+      if (endsWith(text, '/') && text.length > 2) return [text, ''];
+    }
+    for (i = 0; i < dollars.length; i++) {
+      var cand = text.slice(dollars[i] + 1);
+      if (cand && OPTIONS_RE.test(cand)) return [text.slice(0, dollars[i]), cand];
+    }
     return [text, ''];
   }
 
@@ -280,6 +291,9 @@
     var body = allow ? text.slice(2) : text;
     var po = splitOptions(body), pattern = po[0], opts = po[1];
     if (pattern.indexOf(' ') !== -1 || pattern.indexOf('\t') !== -1) throw new Skip('whitespace');
+    var isRegex = startsWith(pattern, '/') && endsWith(pattern, '/') && pattern.length > 2;
+    if (!isRegex && pattern.indexOf('$') !== -1) throw new Skip('dollar-in-pattern');
+    if (!isRegex && pattern.indexOf('#') !== -1) throw new Skip('hash-in-pattern');
     var cond = {};
     var domainType = null;
     var types = new Set(), exclTypes = new Set();
@@ -437,6 +451,25 @@
     return quote === null && paren === 0 && bracket === 0;
   }
 
+  // Every "#" outside quotes and [attribute] brackets must start an id ("##" or a bare "#" is not CSS).
+  function hashesOk(sel) {
+    var quote = null, depth = 0, esc = false;
+    for (var i = 0; i < sel.length; i++) {
+      var ch = sel.charAt(i);
+      if (esc) { esc = false; continue; }
+      if (ch === '\\') { esc = true; continue; }
+      if (quote) { if (ch === quote) quote = null; continue; }
+      if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '[') depth++;
+      else if (ch === ']') depth--;
+      else if (ch === '#' && depth === 0) {
+        var nxt = sel.charAt(i + 1);
+        if (!nxt || !(/[A-Za-z_\-\\]/.test(nxt) || !isAscii(nxt))) return false;
+      }
+    }
+    return true;
+  }
+
   /** Returns [exception, includedHosts, excludedHosts, selector]; throws Skip. */
   function parseCosmetic(domains, marker, selector) {
     if (marker !== '##' && marker !== '#@#') throw new Skip('procedural-or-scriptlet');
@@ -447,7 +480,7 @@
     for (var i = 0; i < PROCEDURAL_MARKERS.length; i++) {
       if (low.indexOf(PROCEDURAL_MARKERS[i]) !== -1) throw new Skip('procedural-or-scriptlet');
     }
-    if (sel.indexOf('\n') !== -1 || sel.indexOf('\r') !== -1 || !balanced(sel)) throw new Skip('bad-selector');
+    if (sel.indexOf('\n') !== -1 || sel.indexOf('\r') !== -1 || !balanced(sel) || !hashesOk(sel)) throw new Skip('bad-selector');
     var d = pyStrip(domains) ? parseDomainList(domains, ',') : [[], []];
     return [marker === '#@#', d[0], d[1], sel];
   }
