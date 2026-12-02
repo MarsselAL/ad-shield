@@ -1292,7 +1292,7 @@ var asScriptlets = (function () {
    * The response is read with the player's getPlayerResponse(), which is whatever the player
    * uses: the page-embedded response on a direct load, the get_watch / player response after
    * in-page navigation or after our reload. Polled every TICK (100) ms from document start on a
-   * /watch?v= page (and again from yt-navigate-finish / yt-player-updated / DOMContentLoaded,
+   * /watch?v= or /live/<id> page (and again from yt-navigate-finish / yt-player-updated / DOMContentLoaded,
    * which may not fire on the error screen), for at most MAX_TICKS ticks (20 s) after the start or
    * the last reload. An OK response seen before the video plays does not end the watch: the swap
    * above comes after it, so polling goes on until the player is playing (state 1). The player
@@ -1316,6 +1316,15 @@ var asScriptlets = (function () {
    * re-renders them. The hiding and the attribute are given back on yt-navigate-start, so YouTube
    * shows the next page's own errors. Other playability errors (private, age gate, region,
    * LOGIN_REQUIRED) are never touched.
+   * 3. Stalled start: with an OK response, the player buffering (3), its <video> not paused,
+   *    readyState 0, 0x0 and nothing buffered, no ad showing, for STALL_TICKS ticks (2 s) once the
+   *    page has loaded (or the player reported cued): loadVideoById(v, t) once per video for the
+   *    life of the page. That is a SABR backoff (4-11 s of black player when a pre-roll was pruned
+   *    from a response that still had it); the reload's fresh /youtubei/v1/player request is
+   *    tagged by edit-request-body and starts at once. Measured 2026-12-02 on /live/<id> pages
+   *    without the pp tag: start 5.5-13.8 s (9 runs) -> 3.8-4.5 s. Not uBO's detector (Map.has /
+   *    Array.push proxies) and no tag rotation.
+   * Watch pages: /watch?v=<id> and /live/<id> (the latter serves the watch page itself).
    */
   var RECOVER_MAX_TRIES = 3;
   var RECOVER_TICK = 100;
@@ -1328,6 +1337,8 @@ var asScriptlets = (function () {
   // first check after yt-navigate-start
   var RECOVER_NAV_DELAY = 1000;
   var RECOVER_RECHECKS = [1000, 3000];
+  // 2 s of a stalled start (see stalledStart) before the one reload
+  var RECOVER_STALL_TICKS = 20;
   var ERROR_RENDERERS = 'yt-playability-error-supported-renderers';
 
   function playabilityOf(resp) {
@@ -1439,6 +1450,7 @@ var asScriptlets = (function () {
     // tries: videoId -> loadVideoById calls so far; job: the watch page being looked after;
     // undo: functions that give back what clean-up changed; heard: players we listen to.
     var tries = {};
+    var stallTried = {}; // videoId -> true once its stalled start was reloaded (once per page)
     var job = null;
     var undo = [];
     var heard = new WeakSet();
@@ -1457,9 +1469,28 @@ var asScriptlets = (function () {
 
     function currentVideo() {
       var loc = win.location;
-      if (!loc || loc.pathname !== '/watch') return '';
+      if (!loc) return '';
+      var live = /^\/live\/([\w-]{11})$/.exec(loc.pathname || '');
+      if (live) return live[1];
+      if (loc.pathname !== '/watch') return '';
       var v = urlParam(loc.search, 'v');
       return /^[\w-]{11}$/.test(v) ? v : '';
+    }
+
+    /**
+     * A stalled start, as measured 2026-12-02 during a SABR backoff (pre-roll pruned from a
+     * response that still had it): no ad showing, player buffering (3), its <video> not paused
+     * (so not an autoplay block), readyState 0, 0x0 and nothing buffered.
+     */
+    function stalledStart(player) {
+      try {
+        if (stateOf(player) !== 3 || player.classList.contains('ad-showing')) return false;
+        var v = typeof player.querySelector === 'function' ? player.querySelector('video') : null;
+        return !!v && v.paused === false && v.readyState === 0 && v.videoWidth === 0 &&
+          !!v.buffered && v.buffered.length === 0;
+      } catch (e) {
+        return false;
+      }
     }
 
     function responseOf(player) {
@@ -1595,6 +1626,19 @@ var asScriptlets = (function () {
           // watching until the video plays. A playability error of another kind: not ours.
           if (ps.status !== 'OK' || stateOf(player) === 1) { job = null; return; }
           j.seen = 0;
+          // Stalled start: ask once for the video again (a fresh /player request, which
+          // edit-request-body tags), when the page has loaded (or the player reported cued).
+          if (!stallTried[j.vid] && (doc.readyState === 'complete' || j.cued) && stalledStart(player)) {
+            if (++j.stall >= RECOVER_STALL_TICKS && typeof player.loadVideoById === 'function') {
+              stallTried[j.vid] = true;
+              j.stall = 0;
+              j.since = j.ticks;
+              log(NAME, 'stalled start, reload');
+              player.loadVideoById(j.vid, j.start);
+            }
+          } else {
+            j.stall = 0;
+          }
           schedule(j);
           return;
         }
@@ -1611,7 +1655,7 @@ var asScriptlets = (function () {
         if (!job || job.vid !== vid) {
           job = {
             vid: vid, start: startSeconds(urlParam(win.location.search, 't')),
-            ticks: 0, since: 0, seen: 0, blocked: null, recovering: false, timer: false, cued: false
+            ticks: 0, since: 0, seen: 0, stall: 0, blocked: null, recovering: false, timer: false, cued: false
           };
         }
         schedule(job);
