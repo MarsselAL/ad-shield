@@ -25,7 +25,7 @@
   }
 
   var config = {
-    version: '2.0.5',
+    version: '2.0.6',
 
     // Namespaced key used on every message we exchange (worker <-> page, page <-> bridge).
     // Our own choice; anything not carrying this key is ignored and passed through.

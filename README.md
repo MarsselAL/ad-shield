@@ -126,10 +126,13 @@ We only claim what we have measured, and we say when and how. Details and dated 
   picker on a local page.
 - **On YouTube and Twitch:** separate scripts that watch real videos and report what was served
   and what was blocked. These sites change often; a pass on one day does not prove the next.
-- **Speed and memory: not measured yet, so not claimed.** A benchmark (video start time and page
-  load, against no blocker and uBlock Origin Lite) is being built; method and results will be in
-  [docs/benchmarks/](docs/benchmarks/). Until then AdBrake makes no claim that it is faster or
-  lighter than anything.
+- **YouTube start time: measured once, signed out.** In headless, signed-out Chrome (2 videos,
+  20 runs each, December 2026) the video itself started playing after 1.3 s (median) with AdBrake
+  and 16.7 s without, because the pre-roll ad was skipped. The player itself is not measurably
+  faster: the first picture (ad or video) appeared after 1.30 s with AdBrake and 1.37 s without.
+  Signed-in viewing is not measured yet. Details and caveats:
+  [docs/benchmarks/2026-12-startup.md](docs/benchmarks/2026-12-startup.md).
+- **Page load and memory: not measured, so not claimed.** AdBrake makes no other speed claim.
 - **Builds:** reproducible. Anyone can rebuild the store zip from this source and compare it
   ([docs/REPRODUCIBLE.md](docs/REPRODUCIBLE.md)).
 - **Compared with other blockers:** [docs/COMPARISON.md](docs/COMPARISON.md), including where
