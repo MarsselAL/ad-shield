@@ -6,13 +6,13 @@ AdBrake's own code is MIT licensed (see `LICENSE`). The package also contains:
    EasyList, EasyPrivacy and the EasyList Cookie List by **The EasyList authors
    (https://easylist.to/)**, used under Creative Commons licences (CC BY-SA 3.0; the cookie list
    header states CC BY 3.0). Details, changes and licence links: `rules/NOTICE.md`.
-2. **DuckDuckGo autoconsent** 18.11.0 in `vendor/autoconsent/` (`content.bundle.js`,
+2. **DuckDuckGo autoconsent** 18.15.0 in `vendor/autoconsent/` (`content.bundle.js`,
    `autoconsent.cjs.js`, `compact-rules.json`), unmodified, from the npm package
    `@duckduckgo/autoconsent` (source: https://github.com/duckduckgo/autoconsent). Licence:
    Mozilla Public License 2.0, full text in `vendor/autoconsent/LICENSE`. Version, tarball URL,
    integrity hash and file hashes: `vendor/autoconsent/VERSION.json`.
 3. **Tracking-parameter names** in `rules/removeparams.txt`: some taken from Brave's
-   `query-filter.json` (brave/adblock-lists, MPL-2.0) and DuckDuckGo's
+   `query-filter.json` and `clean-urls.json` (brave/adblock-lists, MPL-2.0) and DuckDuckGo's
    `tracking-parameters.json` (duckduckgo/privacy-configuration, Apache-2.0). Names only; the
    list itself is our own (MIT). Details: `rules/NOTICE.md`.
 4. **Global Privacy Control** (`src/content/gpc.js`, `rules/gpc.json`): our own code (MIT),
@@ -24,7 +24,8 @@ AdBrake's own code is MIT licensed (see `LICENSE`). The package also contains:
    Copyright (c) 2021-2023 Duck Duck Go, Inc., Apache License 2.0; `ga.js` unmodified, `gpt.js`
    with one changed line (noted in its header). The licence file is
    `src/surrogates/LICENSE-duckduckgo.md`. The other surrogates (`analytics.js`, `gtm.js`,
-   `adsbygoogle.js`, `ima3.js`, `noop.js`) are our own code (MIT), written from the public APIs.
+   `adsbygoogle.js`, `apstag.js`, `ima3.js`, `noop.js`) are our own code (MIT), written from the
+   public APIs.
 6. **Link-unwrapping patterns** in `rules/unwrap.txt` (built into `rules/unwrap.json`): follow
    DuckDuckGo's `amp-links.json` (duckduckgo/privacy-configuration, Apache-2.0) and Brave's
    `debounce.json` (brave/adblock-lists, MPL-2.0). Patterns only, rewritten as our own DNR rules;

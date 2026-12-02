@@ -78,5 +78,21 @@
         "script"
       ]
     }
+  },
+  {
+    "id": 6,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/src/surrogates/analytics.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||google-analytics.com/analytics_debug.js^",
+      "resourceTypes": [
+        "script"
+      ]
+    }
   }
 ]

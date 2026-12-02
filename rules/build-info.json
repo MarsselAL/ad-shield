@@ -99,7 +99,7 @@
     }
   },
   "removeparam": {
-    "params": 102
+    "params": 249
   },
   "rulesets": {
     "ads_1": {
@@ -141,19 +141,19 @@
     "removeparam": {
       "allow": 0,
       "block": 0,
-      "params": 102,
+      "params": 249,
       "regex": 0,
-      "rules": 204
+      "rules": 498
     },
     "unwrap": {
       "allow": 0,
       "block": 0,
-      "regex": 4,
-      "rules": 4
+      "regex": 5,
+      "rules": 5
     }
   },
-  "totalStaticRules": 15028,
+  "totalStaticRules": 15323,
   "unwrap": {
-    "rules": 4
+    "rules": 5
   }
 }

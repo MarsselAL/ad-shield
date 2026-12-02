@@ -175,3 +175,55 @@ test('ima3.js: google.ima API present; requestAds ends in AD_ERROR so the player
   run('ima3.js', real);
   assert.equal(real.google.ima, kept, 'a real SDK already on the page is left alone');
 });
+
+test('apstag.js: Amazon TAM/UAM queue replayed, fetchBids answers every slot with no bid, callbacks fire', function () {
+  var seen = [];
+  var stub = { init: function () {}, fetchBids: function () {}, setDisplayBids: function () {}, targetingKeys: function () { return []; }, _Q: [] };
+  // The publisher snippet's stub queues ["i", arguments] / ["f", arguments] until the script loads.
+  stub._Q.push(['i', [{ pubID: 'x', adServer: 'googletag' }, function () { seen.push('init'); }]]);
+  stub._Q.push(['f', [{ slots: [{ slotID: 'top', sizes: [[728, 90]] }], timeout: 2000 }, function (bids) {
+    seen.push('queued ' + bids.length + ' ' + bids[0].slotID + ' ' + JSON.stringify(bids[0].amznbid));
+  }]]);
+  var win = run('apstag.js', { apstag: stub });
+  var a = win.apstag;
+  assert.ok(a !== stub, 'replaced the stub');
+  ['init', 'fetchBids', 'setDisplayBids', 'targetingKeys', 'renderImp', 'punt', 'rpa', 'upa', 'dpa'].forEach(function (k) {
+    assert.equal(typeof a[k], 'function', k);
+  });
+  assert.deepEqual(a.targetingKeys(), []);
+  assert.equal(a.setDisplayBids(), undefined);
+  a.fetchBids({ slots: [{ slotID: 'a' }, { slotID: 'b', slotName: '/1/b' }] }, function (bids) {
+    seen.push('later ' + bids.map(function (b) { return b.slotID + ':' + b.amznsz; }).join(','));
+  });
+  a.fetchBids({}, function (bids) { seen.push('none ' + bids.length); });
+  a.fetchBids({ slots: [{ slotID: 'c' }] });
+  a.rpa({ hashedRecords: [] }, function () { seen.push('rpa'); });
+  a._Q.push(['f', [{ slots: [] }, function () { seen.push('pushed'); }]]);
+  a.init({ pubID: 'y' }, function () { throw new Error('page bug'); });
+  assert.deepEqual(seen, [], 'callbacks are asynchronous, like the real script');
+  __advanceTimers(10);
+  assert.deepEqual(seen, ['init', 'queued 1 top ""', 'later a:0x0,b:0x0', 'none 0', 'rpa', 'pushed']);
+  var again = { apstag: a };
+  run('apstag.js', again);
+  assert.equal(again.apstag, a, 'a second copy keeps the first');
+});
+
+test('redirect table: each blocked script URL goes to the matching stand-in', function () {
+  var map = {};
+  ['rules/ads_surrogates.json', 'rules/privacy_surrogates.json'].forEach(function (f) {
+    JSON.parse(readFile(f)).forEach(function (r) { map[r.condition.urlFilter] = r.action.redirect.extensionPath; });
+  });
+  var want = {
+    '||securepubads.g.doubleclick.net/tag/js/gpt.js^': '/src/surrogates/gpt.js',
+    '||pagead2.googlesyndication.com/tag/js/gpt.js^': '/src/surrogates/gpt.js',
+    '||pagead2.googlesyndication.com/pagead/js/adsbygoogle.js^': '/src/surrogates/adsbygoogle.js',
+    '||pagead2.googlesyndication.com/pagead/show_ads.js^': '/src/surrogates/noop.js',
+    '||c.amazon-adsystem.com/aax2/apstag.js^': '/src/surrogates/apstag.js',
+    '||imasdk.googleapis.com/js/sdkloader/ima3.js^': '/src/surrogates/ima3.js',
+    '||imasdk.googleapis.com/js/sdkloader/ima3_debug.js^': '/src/surrogates/ima3.js',
+    '||google-analytics.com/analytics.js^': '/src/surrogates/analytics.js',
+    '||google-analytics.com/analytics_debug.js^': '/src/surrogates/analytics.js',
+    '||googletagmanager.com/gtag/js^': '/src/surrogates/gtm.js'
+  };
+  Object.keys(want).forEach(function (uf) { assert.equal(map[uf], want[uf], uf); });
+});

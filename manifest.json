@@ -73,6 +73,7 @@
       "resources": [
         "src/surrogates/adsbygoogle.js",
         "src/surrogates/analytics.js",
+        "src/surrogates/apstag.js",
         "src/surrogates/ga.js",
         "src/surrogates/gpt.js",
         "src/surrogates/gtm.js",

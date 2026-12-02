@@ -157,6 +157,90 @@ class NetworkFilters(unittest.TestCase):
         self.assertEqual(dnr_schema.ruleset_errors(rules), [])
 
 
+class ConversionEdgeCases(unittest.TestCase):
+    """Filters DNR cannot express must be skipped whole, never turned into a different (dead or
+    broader) rule. Cases in the spirit of AdGuard tsurlfilter's DNR converter tests (MIT)."""
+
+    def assertSkipped(self, line, reason):
+        self.assertEqual(skip_reason(line), reason, line)
+
+    def test_removeparam_with_a_path_or_a_regex_value_is_skipped(self):
+        # A regex value ends in "/" or "/i", or holds "$" or "|": the option must still be seen
+        # (it used to fall into the URL pattern as "...$removeparam=/^utm_.*$/").
+        for line in ("||example.com/path$removeparam=utm_x",
+                     "||example.com/path?a=1$removeparam=a",
+                     "||example.com/path/$removeparam=/^utm_.*$/",
+                     "||example.com/p$removeparam=/^ref$/i",
+                     "$removeparam=/^(utm_|fb)/,domain=a.com",
+                     "@@||example.com/p$removeparam",
+                     "@@||example.com/p$removeparam=/^x$/"):
+            self.assertSkipped(line, "option:removeparam")
+        self.assertSkipped("/ads/$domain=a.com,removeparam=/^x$/", "option:removeparam")
+
+    def test_dollar_left_in_a_plain_pattern_is_skipped(self):
+        # EasyList Cookie List (2026-12) has this doubled option; it produced a dead allow rule
+        # with urlFilter "||consent.truste.com/notice$domain=". Now the options start at the first
+        # "$", and "$domain=fortune.com" is not a domain, so the whole filter is skipped.
+        self.assertSkipped("@@||consent.truste.com/notice$domain=$domain=fortune.com|tmz.com", "bad-domain")
+        self.assertSkipped("||x.com/ads$", "dollar-in-pattern")
+        self.assertSkipped("||x.com/ads$/", "dollar-in-pattern")
+        # In a regex literal "$" is an anchor or escaped, not an option separator.
+        self.assertEqual(rules_of([r"/banner[0-9]+\.gif$/$image"])[0]["condition"],
+                         {"regexFilter": r"banner[0-9]+\.gif$", "resourceTypes": ["image"]})
+        self.assertEqual(rules_of([r"/ad\$x/"])[0]["condition"], {"regexFilter": r"ad\$x"})
+
+    def test_hash_in_a_network_pattern_is_skipped(self):
+        # Chrome never puts the #fragment in a request URL, so such a rule could never match.
+        for line in ("||x.com/#ad", "||x.com/#ad$image", "||x.com/a#b##c", "@@||x.com/page#top$document"):
+            self.assertSkipped(line, "hash-in-pattern")
+        self.assertEqual(F.classify("||x.com/#ad")[0], "network")
+        self.assertEqual(F.classify("x.com##.ad")[0], "cosmetic")
+
+    def test_doubled_hash_in_a_cosmetic_selector_is_skipped(self):
+        # "example.com####.ad" splits as marker "##" + selector "##.ad": not CSS, and one bad
+        # selector in a comma-joined CSS rule would void every selector in it.
+        for line in ("example.com####.ad", "##.ad##.b", "example.com##.a ##.b", "example.com##.ad#", "example.com#@####x"):
+            kind, val = F.classify(line)
+            self.assertEqual(kind, "cosmetic", line)
+            with self.assertRaises(F.Skip, msg=line) as cm:
+                F.parse_cosmetic(*val)
+            self.assertEqual(str(cm.exception), "bad-selector", line)
+        for line, sel in (("###ad", "#ad"), ("example.com###ad", "#ad"), ("##div#ad", "div#ad"),
+                          ('example.com##a[href*="#x"]', 'a[href*="#x"]'), ("example.com##a[href$='##']", "a[href$='##']"),
+                          ("example.com#@##ad", "#ad")):
+            kind, val = F.classify(line)
+            self.assertEqual(F.parse_cosmetic(*val)[3], sel, line)
+
+    def test_duplicates_collapse_only_when_the_rule_is_the_same(self):
+        rules = rules_of(["/ad.js$script,third-party", "/ad.js$third-party,script", "/ad.js$3p,script"])
+        self.assertEqual(len(rules), 1, "option order and aliases do not matter")
+        rules = rules_of(["||a.com^", "||a.com^", "||sub.a.com^", "||b.com^$script"])
+        self.assertEqual(sorted(r["condition"].get("requestDomains") for r in rules), [["a.com"], ["b.com"]])
+        rules = rules_of(["/ad.js", "/ad.js$important", "@@/ad.js", "/AD.js$match-case"])
+        self.assertEqual(len(rules), 4, "different priority, action or case sensitivity: all kept")
+        self.assertEqual(dnr_schema.ruleset_errors(rules), [])
+
+    def test_regex_literals(self):
+        c = rules_of([r"/^https:\/\/[a-z]+\.com\/ad$/$script,domain=a.com|~b.a.com"])[0]["condition"]
+        self.assertEqual(c, {"regexFilter": r"^https:\/\/[a-z]+\.com\/ad$", "resourceTypes": ["script"],
+                             "initiatorDomains": ["a.com"], "excludedInitiatorDomains": ["b.a.com"]})
+        self.assertEqual(rules_of([r"/ad\/(x|y)\//"])[0]["condition"]["regexFilter"], r"ad\/(x|y)\/", "| inside a regex is fine")
+        self.assertEqual(rules_of([r"/[a-z]{3,}\.js/"])[0]["condition"]["regexFilter"], r"[a-z]{3,}\.js")
+        for line in (r"/(ad)\1/", r"/ad(?=x)/", r"/ad(?<!x)/", r"/[a-z]{30}\.js/", "/" + "a" * 201 + "/", r"/réclame/", "/(ad/"):
+            self.assertSkipped(line, "regex")
+        self.assertSkipped("//", "too-broad")
+
+    def test_to_and_denyallow_lists_are_skipped_whole(self):
+        # $to with a negated or wildcard entry has no DNR form, and dropping the option would block
+        # every request the filter's pattern matches; so every $to / $denyallow filter is skipped.
+        for line, reason in (("/ads/$to=a.com|~b.com", "option:to"),
+                             ("*$script,to=~good.com,domain=a.com", "option:to"),
+                             ("||x.com^$to=example.*", "option:to"),
+                             ("@@/ads/$to=a.com", "option:to"),
+                             ("*$script,denyallow=a.com|b.com,domain=c.com", "option:denyallow")):
+            self.assertSkipped(line, reason)
+
+
 class CosmeticFilters(unittest.TestCase):
     def parse(self, line):
         kind, val = F.classify(line)
@@ -443,6 +527,24 @@ class Removeparam(unittest.TestCase):
         for n in ("s", "t", "a", "si", "ref_src", "ref_url", "stkn", "__s", "fb_comment_id", "mkt_tok", "ref", "source"):
             self.assertNotIn(n, built)
 
+    def test_names_from_brave_clean_urls(self):
+        """Global entries of Brave's clean-urls.json (MPL-2.0, checked 2026-12-01): Matomo, UTM
+        variants, Google Ads, HubSpot, Impact, AT Internet ... tags are removed, each with its own
+        ?name= / &name= trigger; the generic clickid, the Hive pair Brave exempts on one site and
+        the hyphenated names are not."""
+        with open(os.path.join(ROOT, R.OUTPUT), encoding="utf-8") as fh:
+            rules = json.load(fh)
+        built = rules[0]["action"]["redirect"]["transform"]["queryTransform"]["removeParams"]
+        filters = {r["condition"]["urlFilter"] for r in rules}
+        for n in ("mtm_source", "mtm_campaign", "pk_campaign", "piwik_campaign", "utm_source_platform", "utm_creative_format",
+                  "gad_source", "gad_campaignid", "hsa_acc", "cm_mmc", "irgwc", "yadclid", "at_medium", "_kx",
+                  "ck_subscriber_id", "tw_adid", "hootPostID", "guccounter", "usqp"):
+            self.assertIn(n, built)
+            self.assertTrue({"?%s=" % n, "&%s=" % n} <= filters, n)
+        for n in ("clickid", "h_sid", "h_slt", "utm_social-type", "brave-campaign-id"):
+            self.assertNotIn(n, built)
+        self.assertEqual(len(built), len(set(built)), "no duplicate names")
+
 
 class Unwrap(unittest.TestCase):
     ONE = ("# c\nrule amp\nsource test\n"
@@ -500,7 +602,7 @@ class Unwrap(unittest.TestCase):
             committed = json.load(fh)
         self.assertEqual(committed, U.build_rules(entries), "run python3 -I tools/build_rules.py --curated-only")
         self.assertEqual(dnr_schema.unwrap_ruleset_errors(committed), [])
-        self.assertEqual([e["name"] for e in entries], ["google-amp", "ampproject-cache", "yandex-turbo", "y2u-shortener"])
+        self.assertEqual([e["name"] for e in entries], ["google-amp", "ampproject-cache", "yandex-turbo", "y2u-shortener", "google-url-hop"])
         self.assertTrue(all(len(e["tests"]) >= 2 and e["misses"] for e in entries))
 
     def test_matcher_agrees_with_the_tool(self):
@@ -658,8 +760,13 @@ SURROGATE_SAMPLES = [
     ("ads", "https://securepubads.g.doubleclick.net/gpt/pubads_impl_2024103101.js", "noop.js"),
     ("ads", "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1", "adsbygoogle.js"),
     ("ads", "https://imasdk.googleapis.com/js/sdkloader/ima3.js", "ima3.js"),
+    ("ads", "https://imasdk.googleapis.com/js/sdkloader/ima3_debug.js", "ima3.js"),
+    ("ads", "https://pagead2.googlesyndication.com/tag/js/gpt.js", "gpt.js"),
+    ("ads", "https://pagead2.googlesyndication.com/pagead/show_ads.js", "noop.js"),
+    ("ads", "https://c.amazon-adsystem.com/aax2/apstag.js", "apstag.js"),
     ("trackers", "https://www.google-analytics.com/analytics.js", "analytics.js"),
     ("trackers", "https://ssl.google-analytics.com/ga.js", "ga.js"),
+    ("trackers", "https://www.google-analytics.com/analytics_debug.js", "analytics.js"),
     ("trackers", "https://www.googletagmanager.com/gtm.js?id=GTM-ABC1", "gtm.js"),
     ("trackers", "https://www.googletagmanager.com/gtag/js?id=G-ABC123", "gtm.js"),
     ("trackers", "https://www.googletagmanager.com/gtag/js?id=AW-123", "gtm.js"),

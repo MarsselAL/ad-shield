@@ -2,7 +2,7 @@
 # their path. Our own list (MIT). The patterns follow DuckDuckGo's AMP protection
 # (duckduckgo/privacy-configuration features/amp-links.json, Apache-2.0) and Brave's debounce
 # list (brave/adblock-lists brave-lists/debounce.json, MPL-2.0), checked 2026-11-25; see
-# rules/NOTICE.md. Turned into rules/unwrap.json by tools/unwrap.py (rebuild offline with
+# rules/NOTICE.md (google-url-hop is our own). Turned into rules/unwrap.json by tools/unwrap.py (rebuild offline with
 # python3 -I tools/build_rules.py --curated-only).
 #
 # Each rule becomes one DNR redirect with regexSubstitution on top-level pages (main_frame) only:
@@ -84,3 +84,24 @@ miss     https://y2u.be/
 miss     https://y2u.be/short
 miss     https://y2u.be/dQw4w9WgXcQ-and-more
 miss     https://notay2u.be/dQw4w9WgXcQ
+
+rule     google-url-hop
+source   our own: Google's /url click redirect (Gmail, Docs, Search) when q= / url= holds a plain https address; DNR cannot percent-decode, so a target with any %-escape is left to Google
+regex    ^https?://(?:www\.)?google\.(?:[a-z]{2,3}|com?\.[a-z]{2})/url\?(?:[^#]*&)?(?:q|url)=https://([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#][^&%#]*)?)(?:[&#].*)?$
+target   https://\1
+test     https://www.google.com/url?q=https://www.example.com/page&sa=D&source=editors&ust=1764000000000000&usg=AOvVaw0abc => https://www.example.com/page
+test     https://www.google.co.uk/url?sa=t&url=https://example.org/news/1 => https://example.org/news/1
+test     http://google.de/url?q=https://example.de => https://example.de
+test     https://www.google.com/url?q=https://www.google.com/amp/s/example.org/x&sa=D => https://example.org/x
+miss     https://www.google.com/url?q=https%3A%2F%2Fexample.com%2F&sa=D
+miss     https://www.google.com/url?q=https://example.com/a%3Fb%3D1&sa=D
+miss     https://www.google.com/url?sa=t&url=https%3A%2F%2Fexample.com%2F
+miss     https://www.google.com/url?q=http://example.com/
+miss     https://www.google.com/url?q=javascript:alert(1)
+miss     https://www.google.com/url?q=https://user@evil.example/
+miss     https://www.google.com/url?q=https://example.com:8080/
+miss     https://www.google.com/url?q=https://localhost/
+miss     https://www.google.com/search?q=https://example.com/
+miss     https://www.google.com.evil.example/url?q=https://example.com/
+miss     https://evil.example/www.google.com/url?q=https://example.com/
+miss     https://www.google.com/url#q=https://example.com/
