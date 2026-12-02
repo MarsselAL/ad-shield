@@ -1787,6 +1787,87 @@ test('youtube-playability-recover: SPA navigation; a stale response of another v
   assert.equal(home.win.timers.length, 0);
 });
 
+/** A stalled start as measured 2026-12-02 (SABR backoff after a pruned pre-roll): OK response,
+ *  player state 3, its <video> not paused, readyState 0, 0x0, nothing buffered, no ad showing. */
+function stallVideo(page) {
+  page.video = { paused: false, readyState: 0, videoWidth: 0, buffered: { length: 0 } };
+  page.player.querySelector = function (sel) { return sel === 'video' ? page.video : null; };
+  page.player.cls = [];
+  page.player.classList = fakeEl('DIV').classList;
+  page.player.classList.contains = function (c) { return page.player.cls.indexOf(c) !== -1; };
+  return page.video;
+}
+
+test('youtube-playability-recover: stalled start (OK, buffering, 0x0, nothing buffered, no ad) for 2 s -> one loadVideoById(v, t)', function () {
+  var p = recoverPage({ search: '?v=' + VID + '&t=30', resp: okResponse(), state: 3 });
+  stallVideo(p);
+  p.ticks(19);
+  assert.equal(p.loads.length, 0, 'not before 2 s');
+  p.tick();
+  assert.deepEqual(p.loads, [[VID, 30]], 'reloaded once after 2 s of a stalled start');
+  assert.ok(logs.indexOf('youtube-playability-recover: stalled start, reload') !== -1, 'logged');
+  p.ticks(250);
+  assert.equal(p.loads.length, 1, 'at most once per video');
+  assert.notOk(p.hiddenRenderers(), 'nothing hidden: not an enforcement recovery');
+  // the same video after in-page navigation away and back: still only once for the page
+  p.fire('yt-navigate-start'); p.win.timers.splice(0).forEach(function (x) { if (x.ms !== 100) x.fn(); });
+  p.fire('yt-navigate-finish'); p.ticks(250);
+  assert.equal(p.loads.length, 1, 'never a second stall reload of the same video');
+});
+
+test('youtube-playability-recover: no stall reload for an ad, a paused (autoplay-blocked) or loading video, a cued player, a loading page or a short stall', function () {
+  function stalled(setup, ticks) {
+    var p = recoverPage({ resp: okResponse(), state: 3 });
+    var v = stallVideo(p);
+    setup(p, v);
+    p.ticks(ticks || 60);
+    return p.loads.length;
+  }
+  assert.equal(stalled(function (p) { p.player.cls.push('ad-showing'); }), 0, 'ad showing');
+  assert.equal(stalled(function (p, v) { v.paused = true; }), 0, 'paused: autoplay blocked, not a stall');
+  assert.equal(stalled(function (p, v) { v.readyState = 1; }), 0, 'metadata loaded');
+  assert.equal(stalled(function (p, v) { v.videoWidth = 1280; }), 0, 'has a picture size');
+  assert.equal(stalled(function (p, v) { v.buffered = { length: 1 }; }), 0, 'something buffered');
+  assert.equal(stalled(function (p) { p.state = 5; }), 0, 'cued, not buffering');
+  assert.equal(stalled(function (p) { p.resp = genuineError(); }), 0, 'not an OK response');
+  assert.equal(stalled(function (p) { p.resp = okResponse('AAAAAAAAAAA'); }), 0, 'response of another video');
+  assert.equal(stalled(function (p) { p.doc.readyState = 'interactive'; }), 0, 'page still loading (a reload then was swallowed)');
+  assert.equal(stalled(function (p) { delete p.player.querySelector; }), 0, 'no video element');
+  // a stall that clears before 2 s resets the count
+  var q = recoverPage({ resp: okResponse(), state: 3 });
+  var v = stallVideo(q);
+  q.ticks(15);
+  v.readyState = 2;
+  q.tick();
+  v.readyState = 0;
+  q.ticks(15);
+  assert.equal(q.loads.length, 0, 'count restarted');
+  q.ticks(5);
+  assert.equal(q.loads.length, 1, '2 s of a continuous stall');
+  // playing ends the watch
+  var r = recoverPage({ resp: okResponse(), state: 3 });
+  stallVideo(r);
+  r.ticks(5);
+  r.state = 1;
+  r.ticks(60);
+  assert.equal(r.loads.length, 0, 'playing: done');
+});
+
+test('youtube-playability-recover: /live/<id> is a watch page too (enforcement reload and stalled start)', function () {
+  var p = recoverPage({ pathname: '/live/' + VID, search: '', resp: enforcedResponse(), next: [okResponse()] });
+  p.ticks(3);
+  assert.deepEqual(p.loads, [[VID, 0]], 'enforced /live/ page reloaded');
+  var q = recoverPage({ pathname: '/live/' + VID, search: '?si=x&t=5', resp: okResponse(), state: 3 });
+  stallVideo(q);
+  q.ticks(20);
+  assert.deepEqual(q.loads, [[VID, 5]], 'stalled /live/ start reloaded');
+  ['/live/', '/live/' + VID + '/x', '/live/short', '/@chan/live'].forEach(function (path) {
+    var r = recoverPage({ pathname: path, search: '', resp: enforcedResponse() });
+    r.ticks(30);
+    assert.equal(r.loads.length, 0, path);
+  });
+});
+
 test('youtube-playability-recover: throwing player methods and a missing document never escape', function () {
   var p = recoverPage({ resp: enforcedResponse() });
   p.player.loadVideoById = function () { throw new Error('boom'); };
