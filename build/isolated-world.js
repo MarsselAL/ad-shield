@@ -964,6 +964,32 @@
     return { index: index, shards: shards };
   }
 
+  // Worker-free page lookup: per shard, the hosts whose pages need the background (site ad /
+  // cookie selectors, or generic CSS the background injects: genericExceptionHosts,
+  // genericFullHosts), stored in chrome.storage.local under siteHostsKey(shard name).
+  // src/content/general.js reads its shard's list and only says hello to the background when
+  // the page host or a parent is listed (or has "My filters"), so on other sites the service
+  // worker is not woken. Hosts with only exceptions, generichide or elemhide need nothing.
+  var SITE_HOSTS_PREFIX = 'siteHosts/';   // same string in src/content/general.js
+
+  function siteHostsKey(name) {
+    return SITE_HOSTS_PREFIX + name;
+  }
+
+  /** Sorted hosts of one shard (or whole site object) whose pages need the background. */
+  function siteWorkerHosts(shard) {
+    var seen = {};
+    if (!shard) return [];
+    ['ads', 'cookies'].forEach(function (k) {
+      var m = shard[k] || {};
+      Object.keys(m).forEach(function (h) { if (Array.isArray(m[h]) && m[h].length) seen[h] = true; });
+    });
+    ['genericExceptionHosts', 'genericFullHosts'].forEach(function (k) {
+      (shard[k] || []).forEach(function (h) { seen[h] = true; });
+    });
+    return Object.keys(seen).sort();
+  }
+
   /** What the popup shows for the active tab's URL. */
   function popupSite(o) {
     var m = /^(https?):\/\/([^/:?#]+)/i.exec(String((o && o.url) || ''));
@@ -1015,7 +1041,10 @@
     siteShardKey: siteShardKey,
     siteShard: siteShard,
     siteShardName: siteShardName,
-    splitSite: splitSite
+    splitSite: splitSite,
+    SITE_HOSTS_PREFIX: SITE_HOSTS_PREFIX,
+    siteHostsKey: siteHostsKey,
+    siteWorkerHosts: siteWorkerHosts
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 

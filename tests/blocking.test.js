@@ -548,3 +548,15 @@ test('countMatches: _dynamic matches counted by id range, allow ranges and the a
   var s = B.countMatches([{ rule: { rulesetId: 'ads_1', ruleId: 500001 } }, { rule: { rulesetId: 'ads_1', ruleId: 3 } }]);
   assert.equal(s.ads, 1, 'static allow rules still ignored');
 });
+
+test('siteWorkerHosts: hosts of a shard whose pages need the worker; siteHostsKey', function () {
+  var sh = {
+    ads: { 'a.com': ['.x'], 'b.com': [] }, cookies: { 'c.com': ['#y'], 'a.com': ['#z'] }, exceptions: { 'e.com': ['.x'] },
+    genericExceptionHosts: ['g.com'], generichide: ['gh.com'], elemhide: ['eh.com'], genericFullHosts: ['f.com']
+  };
+  // b.com has an empty list, e.com only exceptions (no generic CSS to inject), gh.com / eh.com
+  // only switch generic CSS off: none of them needs the worker.
+  assert.deepEqual(B.siteWorkerHosts(sh), ['a.com', 'c.com', 'f.com', 'g.com']);
+  assert.deepEqual(B.siteWorkerHosts(null), []);
+  assert.equal(B.siteHostsKey('0a'), 'siteHosts/0a');
+});

@@ -466,6 +466,45 @@ test('site data stored whole by an older version is still used; its exception ho
   });
 });
 
+// ------------------------------------------------------------------ worker-free page lookup
+function hostsKeyOf(host) { return B.siteHostsKey(B.siteShardName(B.siteShard(host))); }
+
+test('refreshSiteHosts: packaged site data gives one host list per shard', function () {
+  Object.keys(local).filter(function (k) { return k.indexOf('siteHosts/') === 0; }).forEach(function (k) { delete local[k]; });
+  return __TAS__.general.refreshSiteHosts().then(function () {
+    var keys = Object.keys(local).filter(function (k) { return k.indexOf('siteHosts/') === 0; });
+    assert.equal(keys.length, B.SITE_SHARDS);
+    var adHost = Object.keys(SITE.ads)[0];
+    assert.ok(local[hostsKeyOf(adHost)].indexOf(adHost) !== -1, adHost + ' listed');
+    var excHost = SITE.genericExceptionHosts[0];
+    assert.ok(local[hostsKeyOf(excHost)].indexOf(excHost) !== -1, 'exception host listed');
+    var n = keys.reduce(function (a, k) { return a + local[k].length; }, 0);
+    assert.ok(n >= Object.keys(SITE.ads).length, 'every shard filled');
+  });
+});
+
+test('installLists stores the host lists with the shards; resetLists puts the packaged ones back', function () {
+  return __TAS__.general.installLists({ rules: STORED, site: Object.assign({}, SITE, { ads: { 'fresh2.example': ['.f'] }, cookies: {} }), meta: META }).then(function () {
+    assert.deepEqual(local[hostsKeyOf('fresh2.example')].filter(function (h) { return h === 'fresh2.example'; }), ['fresh2.example']);
+    return __TAS__.general.resetLists({ source: 'packaged', lists: {} });
+  }).then(flush).then(function () {
+    assert.equal(local[hostsKeyOf('fresh2.example')].indexOf('fresh2.example'), -1, 'updated host gone');
+    var adHost = Object.keys(SITE.ads)[0];
+    assert.ok(local[hostsKeyOf(adHost)].indexOf(adHost) !== -1, 'packaged hosts back');
+  });
+});
+
+test('banner report with the page time: a record of an earlier page in the tab starts again', function () {
+  session['page:21'] = { t: 100, hidden: 4, rejected: 2 };
+  return send({ type: 'as-banner', t: 200 }, { tab: { id: 21, url: 'https://x.example/' } }).then(function () {
+    assert.deepEqual(session['page:21'], { t: 200, hidden: 1, rejected: 0 });
+    return send({ type: 'as-banner', t: 200 }, { tab: { id: 21, url: 'https://x.example/' } });
+  }).then(function () {
+    assert.equal(session['page:21'].hidden, 2);
+  });
+});
+
+
 // ------------------------------------------------------------------ page script
 test('page script: says hello once, checks the cookie selectors once after load', function () {
   var saved = globalThis.chrome;
@@ -493,6 +532,48 @@ test('page script: says hello once, checks the cookie selectors once after load'
     assert.deepEqual(sent.map(function (m) { return m.type; }), ['as-page', 'as-banner']);
     __advanceTimers(60000);
     assert.equal(sent.length, 2, 'no repeated checks');
+    globalThis.chrome = saved;
+  });
+});
+
+function runPageScript(host, stored) {
+  load('tests/lib/browser-stubs.js');
+  var env = installBrowserStubs({ chrome: true, stored: stored });
+  var sent = [];
+  globalThis.__as_general_installed__ = false;
+  chrome.runtime.sendMessage = function (m) { sent.push(m); return Promise.resolve({ cookieSelectors: [] }); };
+  document.readyState = 'loading';
+  location.hostname = host;
+  globalThis.performance = { timeOrigin: 1700000000500 };
+  load('src/content/general.js');
+  return flush().then(function () { return { sent: sent, env: env }; });
+}
+
+test('page script: no hello (no worker wake) when the shard lists no rules for the host or its parents', function () {
+  var saved = globalThis.chrome;
+  var stored = {};
+  stored[hostsKeyOf('quiet.example')] = ['other.example'];
+  stored[hostsKeyOf('www.busy.example')] = ['busy.example'];
+  stored[hostsKeyOf('www.mine.example')] = [];
+  stored[hostsKeyOf('news.quiet.co.uk')] = ['other.co.uk'];
+  stored.userFilters = { 'mine.example': ['.x'] };
+  return runPageScript('news.quiet.co.uk', stored).then(function (r) {
+    assert.deepEqual(r.sent, [], 'same shard as blocking.siteShard for a co.uk host');
+    return runPageScript('www.quiet.example', stored);
+  }).then(function (r) {
+    assert.deepEqual(r.sent, [], 'unlisted host');
+    var answer = null;
+    r.env.runtimeListener({ type: 'as-page-t' }, { id: 'test-extension-id' }, function (x) { answer = x; });
+    assert.deepEqual(answer, { t: 1700000000500 }, 'popup asks the page time');
+    return runPageScript('www.busy.example', stored);
+  }).then(function (r) {
+    assert.deepEqual(r.sent.map(function (m) { return m.type; }), ['as-page'], 'parent listed');
+    return runPageScript('www.mine.example', stored);
+  }).then(function (r) {
+    assert.deepEqual(r.sent.map(function (m) { return m.type; }), ['as-page'], 'My filters for the site');
+    return runPageScript('www.unknown.example', {});
+  }).then(function (r) {
+    assert.deepEqual(r.sent.map(function (m) { return m.type; }), ['as-page'], 'no host list yet: ask the worker');
     globalThis.chrome = saved;
   });
 });

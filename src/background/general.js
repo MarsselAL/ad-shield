@@ -23,7 +23,8 @@
  * It makes no network requests itself (updater.js downloads the lists); site cosmetic data comes
  * from the updated lists in chrome.storage.local "listSite" when present, else from the package.
  * Site data is sharded (rules/cosmetic/site/, blocking.splitSite), so a page woken worker reads
- * one shard of ~10 KB, not the whole 1.3 MB.
+ * one shard of ~10 KB, not the whole 1.3 MB. Per-shard host lists in storage (writeSiteHosts)
+ * let the page script skip the hello, and so not wake this worker, on sites without site data.
  */
 /* global chrome */
 (function () {
@@ -100,13 +101,46 @@
     var split = B.splitSite(site), o = {};
     o[L.SITE_KEY] = { v: 2, n: B.SITE_SHARDS, at: Date.now() };
     o[L.SITE_INDEX_KEY] = split.index;
-    split.shards.forEach(function (sh, i) { o[L.siteShardStorageKey(B.siteShardName(i))] = sh; });
+    split.shards.forEach(function (sh, i) {
+      o[L.siteShardStorageKey(B.siteShardName(i))] = sh;
+      o[B.siteHostsKey(B.siteShardName(i))] = B.siteWorkerHosts(sh);
+    });
     return o;
+  }
+
+  /**
+   * Per-shard host lists for the worker-free lookup in src/content/general.js
+   * (blocking.siteWorkerHosts), from the site data in use: the updated lists' shards in storage,
+   * an older whole copy, or the packaged rules/cosmetic/site/ files (read without caching, once
+   * per install / update / reset). installLists writes them together with the shards. Not queued:
+   * callers run it inside enqueue.
+   */
+  function writeSiteHosts() {
+    var shardKeys = [];
+    for (var i = 0; i < B.SITE_SHARDS; i++) shardKeys.push(L.siteShardStorageKey(B.siteShardName(i)));
+    return chrome.storage.local.get([L.SITE_KEY].concat(shardKeys)).then(function (r) {
+      var m = r[L.SITE_KEY];
+      if (isObj(m) && m.v === 2) return shardKeys.map(function (k) { return r[k] || null; });
+      if (isObj(m) && m.v === 1) return B.splitSite(L.legacySite(m)).shards;
+      return Promise.all(shardKeys.map(function (k, j) {
+        return fetch(chrome.runtime.getURL('rules/cosmetic/site/' + B.siteShardName(j) + '.json')).then(function (x) { return x.json(); });
+      }));
+    }).then(function (shards) {
+      var o = {};
+      shards.forEach(function (sh, j) { o[B.siteHostsKey(B.siteShardName(j))] = B.siteWorkerHosts(sh); });
+      return chrome.storage.local.set(o);
+    });
+  }
+
+  function refreshSiteHosts() {
+    return enqueue(function () {
+      return writeSiteHosts().catch(function (e) { log.warn('site host lists not written', e && e.message); });
+    });
   }
 
   function siteKeys() {
     var keys = [L.SITE_KEY, L.SITE_INDEX_KEY];
-    for (var i = 0; i < B.SITE_SHARDS; i++) keys.push(L.siteShardStorageKey(B.siteShardName(i)));
+    for (var i = 0; i < B.SITE_SHARDS; i++) keys.push(L.siteShardStorageKey(B.siteShardName(i)), B.siteHostsKey(B.siteShardName(i)));
     return keys;
   }
 
@@ -235,6 +269,9 @@
       return chrome.storage.local.remove([L.RULES_KEY].concat(siteKeys())).then(function () {
         siteCache = {};
         return chrome.storage.local.set(o);
+      }).then(function () {
+        // The packaged host lists replace the removed ones (until then pages ask the worker).
+        return writeSiteHosts().catch(function (e) { log.warn('site host lists not written', e && e.message); });
       }).then(readState).then(function (st) {
         return syncDnr(st, null, null).then(function (res) {
           return syncScripts(st).then(function () { return res; });
@@ -297,12 +334,18 @@
   // ---------------------------------------------------------------- per-page state
   function pageKey(tabId) { return PAGE_PREFIX + tabId; }
 
-  function updatePage(tabId, fn) {
+  /**
+   * t: the page's performance.timeOrigin when known. Pages of sites without site data never say
+   * hello (src/content/general.js), so the record may still be an earlier page's: a different t
+   * starts it again.
+   */
+  function updatePage(tabId, fn, t) {
     return enqueue(function () {
       var key = pageKey(tabId);
       return chrome.storage.session.get(key).then(function (r) {
-        var o = {};
-        o[key] = fn(r[key] || { t: 0, hidden: 0, rejected: 0 });
+        var o = {}, p = r[key] || { t: 0, hidden: 0, rejected: 0 };
+        if (typeof t === 'number' && t > 0 && p.t !== t) p = { t: t, hidden: 0, rejected: 0 };
+        o[key] = fn(p);
         return chrome.storage.session.set(o);
       });
     });
@@ -420,6 +463,16 @@
     };
   }
 
+  /** The top page's timeOrigin from src/content/general.js (as-page-t), or 0. */
+  function pageTime(tabId) {
+    try {
+      var p = chrome.tabs.sendMessage(tabId, { type: 'as-page-t' }, { frameId: 0 });
+      return Promise.resolve(p).then(function (r) { return r && typeof r.t === 'number' ? r.t : 0; }, function () { return 0; });
+    } catch (e) {
+      return Promise.resolve(0);
+    }
+  }
+
   function toFrame(tabId, frameId, msg) {
     try {
       chrome.tabs.sendMessage(tabId, msg, { frameId: frameId }).catch(function () {});
@@ -453,7 +506,9 @@
       }
       case 'autoconsentDone':
         log.debug('cookie pop-up handled:', msg.cmp, msg.isCosmetic ? '(hidden)' : '(rejected)');
-        updatePage(tabId, function (p) { p.rejected = (p.rejected || 0) + 1; return p; });
+        pageTime(tabId).then(function (t) {
+          updatePage(tabId, function (p) { p.rejected = (p.rejected || 0) + 1; return p; }, t);
+        });
         return;
       case 'autoconsentError':
         log.debug('autoconsent error', JSON.stringify(msg.details));
@@ -470,7 +525,7 @@
     if (msg.type === 'as-page') return onPage(msg, sender, sendResponse);
     if (msg.type === 'as-picker-save') return onPickerSave(msg, sender, sendResponse);
     if (msg.type === 'as-banner') {
-      updatePage(sender.tab.id, function (p) { p.hidden = (p.hidden || 0) + 1; return p; });
+      updatePage(sender.tab.id, function (p) { p.hidden = (p.hidden || 0) + 1; return p; }, msg.t);
       return false;
     }
     if (AC_TYPES.indexOf(msg.type) !== -1) onAutoconsent(msg, sender);
@@ -491,6 +546,7 @@
   chrome.runtime.onInstalled.addListener(function () {
     // Force re-registration after an update (file lists may have changed).
     chrome.storage.local.remove(SIG_KEY).then(apply, apply);
+    refreshSiteHosts();
   });
   chrome.runtime.onStartup.addListener(function () { apply(); });
   chrome.storage.onChanged.addListener(function (changes, area) {
@@ -504,5 +560,5 @@
   });
 
   apply();
-  ns.general = { apply: apply, installLists: installLists, resetLists: resetLists };
+  ns.general = { apply: apply, installLists: installLists, resetLists: resetLists, refreshSiteHosts: refreshSiteHosts };
 })();
