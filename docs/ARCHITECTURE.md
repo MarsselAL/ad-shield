@@ -316,6 +316,7 @@ almost untouched.
 | `src/worker/worker-main.js` | inlined in worker | Replaces the worker's `fetch`, talks to the page, serves blank ad-segment answers. |
 | `src/core/worker-source.js` | MAIN, tests | Builds the replacement worker source from the factories' `toString()` plus JSON data plus Twitch's original source. |
 | `src/page/health.js` | MAIN | Playback metrics while the video plays (debug-only `health` events) and the one gated pause/play nudge after a playlist switch (2.0; replaced `recovery.js`). |
+| `src/page/autorefresh.js` | MAIN | Auto-refresh countdown: a player stuck on visible, unthrottled time gets a cancellable 5 s notice, then the tab reloads (at most once per tab per 10 min). |
 | `src/page/page.js` | MAIN | fetch hook (incl. the GQL `FetchAdsService_FetchAds` answer: VAST emptied), Worker hook, token requests, event relay. |
 | `src/content/bridge.js` | ISOLATED | Settings to the page, events to the background, toast, popup status answers. |
 | `src/content/cosmetic.js` | ISOLATED | Hides/mutes/pauses standalone ad `<video>` elements; hides display-ad containers beside the player and mutes/pauses videos in them. |
@@ -445,6 +446,34 @@ config values:
   renumbered as source `native`. 2.0.1 served the original playlist here (`ad-passthrough`, the
   ad played; live run 2026-11-23 jynxzi: every backup had its own preroll); an empty playlist
   makes a fresh player give up (d6aefe7). Same method as Purple 2.8.0 and vaft.
+- **Silent hold (fMP4, 2.0.6)**: on fMP4 channels (`#EXT-X-MAP`) the thin case above is not
+  blanked at once: blank answers cannot stand in for fMP4 media the way MPEG-TS null packets do
+  (TTV-AB 28.0.0 reports "error 4000" in Chromium; ideas only). A player that already has
+  segments of the playlist gets `hold`: the stripped playlist, which `resequence` turns into the
+  newest segments it already has (nothing new, nothing blank; it plays out its buffer and waits).
+  A fresh player's poll is held up to `cfg.fmp4Hold.maxMs` (6 s) while the native playlist is
+  fetched again every `pollMs` and the backups are asked again; the first clean native playlist,
+  native playlist with `sequencer.minSegments` live segments, or clean backup is served. After
+  that the native playlist is blanked, but `blankAds` never blanks an init segment any more (an
+  `ftyp` without `moov` leaves the player nothing to decode with); the ad's real init segment is
+  fetched (codec setup only). Event `ad-held` (counted as stripped, once per break).
+- **Client-side ad slot markers (2.0.6)**: with `settings.blockClientAds`, every media playlist
+  given to the player loses its `twitch-maf-ad` DATERANGE lines (`m3u8.removeClientAdMarkers`,
+  `cfg.clientAdDaterangeClasses` / `clientAdDaterangeIdPrefixes`); segments and numbering are
+  untouched, detection still runs on Twitch's text. The player then never starts the separate
+  ad video (live 2026-12-01 jynxzi: `X-TTV-MAF-AD-*` attributes, `PRIMARY-POD="6"`; TTV-AB 28.0.0
+  #108: that ad shrinks the stream into a corner).
+- **Auto-refresh countdown (2.0.6, `autorefresh.js`, `cfg.recovery`)**: armed only by a worker
+  event (ad-detected, playlist-switch, ad-held, ad-blanked, ad-end) or a video
+  error/stalled/waiting event; one sample per 2 s while armed, disarmed after a quiet minute.
+  Stuck = `video.error`, or the playhead frozen while not paused, for 15 s of visible time:
+  hidden time, samples more than 5 s apart (throttled background timers) and the first 10 s
+  after the tab is shown never count, and nothing counts while the worker serves `hold` or
+  `blanked` on purpose. Then a 5 s notice with Cancel (closed shadow root); it waits while the
+  viewer types (input/textarea/contenteditable), the video is paused or picture-in-picture is on,
+  and stops when the playhead moves. At most once per tab per 10 min (sessionStorage). Events
+  `recovery-countdown`, `recovery-reload`, `recovery-cancelled` (not counted). This is the one
+  place 2.x reloads anything; the "no reloads" rule of health.js stands.
 - **Ad segment answers**: ad segments never appear in stripped playlists; in a blanked one they
   are all listed. A request for a remembered ad URL is answered locally with one MPEG-TS null
   packet (or an MP4 `ftyp`; without a `.ts` / `.mp4`-like extension the playlist's container

@@ -1,7 +1,7 @@
 /*
  * Page script (MAIN world, document_start). Last file of build/main-world.js (tools/build.py),
  * after config.js, settings.js, logger.js, frame.js, m3u8.js, gql.js, processor.js,
- * worker-main.js, worker-source.js and health.js; declared in manifest.json.
+ * worker-main.js, worker-source.js, health.js and autorefresh.js; declared in manifest.json.
  *
  * It:
  *  1. hooks window.fetch to capture the GQL headers (Client-ID, Device-ID, Authorization,
@@ -10,8 +10,9 @@
  *  2. replaces window.Worker with a subclass that wraps Twitch's blob workers with our
  *     worker code (src/core/worker-source.js);
  *  3. answers token requests from workers using the page's real fetch and captured headers;
- *  4. passes worker events to the ISOLATED-world bridge (stats, toast) and to health.js
- *     (playback metrics and the one gated nudge after a playlist switch);
+ *  4. passes worker events to the ISOLATED-world bridge (stats, toast), to health.js
+ *     (playback metrics and the one gated nudge after a playlist switch) and to autorefresh.js
+ *     (a stuck player is reloaded after a cancellable 5 s countdown);
  *  5. with settings.blockClientAds, answers Twitch's client-side ad requests (m3u8.isClientAdUrl,
  *     GET) locally with a successful "no ad" (no fill): an empty VAST document with status 200
  *     (m3u8.noAdResponse; /ads/format gets an empty 204), on live and VOD. The request succeeds
@@ -44,6 +45,7 @@
   var buildWorkerSource = ns.buildWorkerSource;
   var isWrappedWorkerSource = ns.isWrappedWorkerSource;
   var Health = ns.health;
+  var AutoRefresh = ns.autoRefresh;
   var parts = {
     m3u8Factory: ns.m3u8Factory,
     processorFactory: ns.processorFactory,
@@ -116,6 +118,22 @@
       toBridge({ type: 'event', name: name, data: data });
     }
   });
+
+  // Auto-refresh countdown (src/page/autorefresh.js): a stuck player is reloaded after a 5 s notice the
+  // viewer can cancel; judged on visible, unthrottled time only.
+  var autoRefresh = null;
+  try {
+    autoRefresh = AutoRefresh ? AutoRefresh.createAutoRefresh({
+      cfg: cfg,
+      log: log,
+      doc: doc,
+      win: root,
+      isEnabled: isEnabled,
+      emit: function (name, data) { toBridge({ type: 'event', name: name, data: data }); }
+    }) : null;
+  } catch (e) {
+    log.warn('auto-refresh unavailable', e && e.message);
+  }
 
   // ------------------------------------------------------------------ fetch hook
   var realFetch = root.fetch;
@@ -288,6 +306,7 @@
       log.debug('event', msg.name, msg.data);
       toBridge({ type: 'event', name: msg.name, data: msg.data });
       health.onEvent(msg.name, msg.data);
+      if (autoRefresh) autoRefresh.onEvent(msg.name, msg.data);
     }
   }
 
