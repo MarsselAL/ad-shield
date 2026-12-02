@@ -68,6 +68,13 @@
     // the playlist passes through untouched. When a playlist is stripped for real (stitched) ads,
     // these DATERANGE lines are kept with their tracking URLs neutralised (adUrlAttributePattern).
     clientAdDaterangeClasses: ['twitch-maf-ad'],
+    // Client-side ad slot markers removed from every media playlist given to the player (with
+    // settings.blockClientAds): DATERANGE lines of clientAdDaterangeClasses, or of no known class
+    // whose ID starts with one of these prefixes. The player reads them to start a separate ad
+    // video beside the stream; since ~2026-11-25 that ad can shrink the stream into a corner
+    // (TTV-AB 28.0.0 changelog "removes Twitch's client-side ad slot markers", #108; ideas only).
+    // Segments and numbering are untouched. Empty until a live capture shows another ID form.
+    clientAdDaterangeIdPrefixes: [],
 
     // DATERANGE classes that appear in normal playlists and are NOT ads. Lines with these
     // classes are ignored by detection and kept by stripping.
@@ -236,6 +243,18 @@
       gapToleranceMs: 1500,          // a date-time jump bigger than this gets a DISCONTINUITY
       repeatToleranceMs: 500         // an appended segment starting this far before the given end = repeat (event)
     },
+    // fMP4 channels (#EXT-X-MAP), all-ad poll, no clean backup. Blank answers cannot stand in for
+    // fMP4 media the way MPEG-TS null packets do (a Chromium player stops with "error 4000",
+    // TTV-AB 28.0.0, ideas only), so the player is held silently instead (docs/ARCHITECTURE.md
+    // "Silent hold"): a player that has segments gets the newest ones it already has again (it
+    // plays out its buffer and waits); a fresh player's poll is held up to maxMs while the native
+    // playlist is fetched again every pollMs and the backups are asked again, then the native
+    // playlist is blanked with the ad's real init segment. Our choice: maxMs stays well under a
+    // player's playlist request timeout (Twitch polls about every 2 s).
+    fmp4Hold: {
+      maxMs: 6000,
+      pollMs: 2000
+    },
     adSegmentCacheTtlMs: 120000,     // ad segment URLs remembered (P/R: 120 s, §2.3)
     maxTrackedPlaylists: 200,        // memory bound for playlist/variant maps
 
@@ -250,6 +269,25 @@
         minIntervalMs: 60000,        // at most one nudge per this long (and one per ad break)
         userGestureWindowMs: 1500    // a click/key on the player this recently: leave it alone
       }
+    },
+
+    // Recovery countdown (page, src/page/recovery.js): when the main <video> is stuck and the one
+    // nudge did not help, a 5 s countdown the viewer can cancel, then the tab reloads. Idea from
+    // TTV-AB 28.0.2 (changelog only). "Stuck": tab visible, video not paused by the viewer, the
+    // playhead has not advanced for stuckMs of visible, unthrottled time (samples more than
+    // maxSampleGapMs apart, i.e. a throttled background tab, restart the clock, and the first
+    // visibleGraceMs after the tab is shown never count), or video.error is set. The countdown
+    // waits while the viewer types in chat (typingWindowMs), while the video is paused and while
+    // picture-in-picture is on; it stops when the playhead moves again. At most once per tab per
+    // minIntervalMs (sessionStorage, so it survives the reload itself). Our numbers.
+    recovery: {
+      stuckMs: 15000,
+      countdownMs: 5000,
+      minIntervalMs: 600000,
+      typingWindowMs: 4000,
+      maxSampleGapMs: 5000,
+      visibleGraceMs: 10000,
+      storageKey: 'tas:recovery-at'
     },
 
     // Selectors for the player's main <video> and its container (user-gesture tracking).
@@ -1134,6 +1172,7 @@
  *   ad-stripped        -> stripped    (no clean backup: ad segments removed)
  *   ad-blanked         -> stripped    (no clean backup, too little left to strip: ad segments
  *                                      listed but answered blank)
+ *   ad-held            -> stripped    (fMP4, no clean backup: player held silently, no ad shown)
  *   ad-unremovable / failure / reload-failed -> failures
  *   standalone-ad-hidden -> standalone (cosmetic)
  *   player-reload      -> reloads
@@ -1148,6 +1187,7 @@
     'ad-blocked-backup': 'backup',
     'ad-stripped': 'stripped',
     'ad-blanked': 'stripped',
+    'ad-held': 'stripped',
     'ad-unremovable': 'failures',
     'failure': 'failures',
     'reload-failed': 'failures',
@@ -1194,6 +1234,7 @@
       case 'ad-blocked-backup': return kind + ' ad blocked using backup stream "' + (d.playerType || '?') + '"' + where;
       case 'ad-stripped': return kind + ' ad blocked by removing ' + (d.removed || 0) + ' ad segment(s)' + where;
       case 'ad-blanked': return kind + ' ad blocked by blanking ' + (d.blanked || 0) + ' ad segment(s)' + where;
+      case 'ad-held': return kind + ' ad blocked: stream held silently until it ends (no ad-free backup)' + where;
       case 'ad-unremovable': return 'Ad markers without removable segments (client-side ad?)' + where;
       // No longer emitted (2.0.1 only; replaced by ad-blanked); kept for old logs.
       case 'ad-passthrough': return kind + ' ad played: no clean backup, and removing it would leave nothing to play' + where;
@@ -1209,7 +1250,7 @@
 
   function toastText(name) {
     if (name === 'ad-blocked-backup') return 'Ad blocked – using backup stream';
-    if (name === 'ad-stripped' || name === 'ad-blanked') return 'Ad blocked – ad segments removed, stream resumes shortly';
+    if (name === 'ad-stripped' || name === 'ad-blanked' || name === 'ad-held') return 'Ad blocked – ad segments removed, stream resumes shortly';
     if (name === 'degraded') return 'AdBrake: strip-only mode for this channel (too many reloads)';
     return null;
   }

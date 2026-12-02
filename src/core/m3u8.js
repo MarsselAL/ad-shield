@@ -319,9 +319,11 @@
      * length; the caller answers the returned ad URLs with a blank response (no network request).
      * Ad DATERANGE, CUE tags and, in an ad context, prefetch / LL-HLS part tags are removed and
      * other DATERANGEs kept with ad URLs neutralised, exactly as stripAds does.
-     * fMP4: the URI of an #EXT-X-MAP used only by ad segments (the ad's init segment) is returned
-     * too (not counted in blanked); a MAP also used by a live segment is not.
-     * Returns { text, blanked, kept, removedUrls, prefetchRemoved }.
+     * fMP4: an #EXT-X-MAP used only by ad segments (the ad's init segment) is NOT blanked: it is
+     * codec setup only (no ad picture or sound), and a blank answer for it (an MP4 'ftyp' with no
+     * 'moov') leaves the player nothing to decode with: Chromium players then stop with a format
+     * error (Twitch "error 4000", TTV-AB 28.0.0). Its URI is returned in adInits (diagnostics).
+     * Returns { text, blanked, kept, removedUrls, adInits, prefetchRemoved }.
      */
     function blankAds(text, cfg) {
       var src = String(text || '');
@@ -373,14 +375,16 @@
         out.push(line);
         extinf = null;
       }
+      var adInits = [];
       for (var k = 0; k < maps.length; k++) {
-        if (maps[k].ad && !maps[k].live) removedUrls.push(maps[k].uri);
+        if (maps[k].ad && !maps[k].live) adInits.push(maps[k].uri);
       }
       return {
         text: out.join('\n') + (endsWithNewline ? '\n' : ''),
         blanked: blanked,
         kept: kept,
         removedUrls: removedUrls,
+        adInits: adInits,
         prefetchRemoved: prefetchRemoved
       };
     }
@@ -598,6 +602,48 @@
         for (var q = 0; q < p.tail.length; q++) lines.push(p.tail[q]);
       }
       return { text: lines.filter(function (l) { return l !== ''; }).join('\n') + '\n', appended: appended, repeat: repeat };
+    }
+
+    /** True for a fragmented-MP4 media playlist (it names an init segment, #EXT-X-MAP). */
+    function isFmp4(text) {
+      return String(text || '').indexOf('#EXT-X-MAP:') !== -1;
+    }
+
+    /**
+     * A DATERANGE line that marks a client-side ad slot: its CLASS is one of
+     * cfg.clientAdDaterangeClasses (twitch-maf-ad), or, when its class is not otherwise known,
+     * its ID starts with one of cfg.clientAdDaterangeIdPrefixes. The player reads these lines to
+     * start a separate ad video beside the stream (the stream shrinks into a corner).
+     */
+    function isClientAdMarker(line, cfg) {
+      if (String(line).indexOf('#EXT-X-DATERANGE') !== 0) return false;
+      var cls = daterangeClass(line);
+      if (cls && (cfg.clientAdDaterangeClasses || []).indexOf(cls) !== -1) return true;
+      if (cls && (cfg.ignoredDaterangeClasses.indexOf(cls) !== -1 || cfg.adDaterangeClasses.indexOf(cls) !== -1)) return false;
+      var id = /(?:^|[:,])ID="([^"]*)"/.exec(line);
+      var prefixes = cfg.clientAdDaterangeIdPrefixes || [];
+      for (var i = 0; id && i < prefixes.length; i++) {
+        if (id[1].indexOf(prefixes[i]) === 0) return true;
+      }
+      return false;
+    }
+
+    /**
+     * Remove client-side ad slot markers (isClientAdMarker) from a media playlist; everything
+     * else, segments and numbering included, is left as it is. Returns { text, removed }; text is
+     * the input itself when nothing was removed.
+     */
+    function removeClientAdMarkers(text, cfg) {
+      var src = String(text || '');
+      if (src.indexOf('#EXT-X-DATERANGE') === -1) return { text: text, removed: 0 };
+      var lines = src.split('\n');
+      var out = [];
+      var removed = 0;
+      for (var i = 0; i < lines.length; i++) {
+        if (isClientAdMarker(lines[i].replace(/\r$/, ''), cfg)) { removed++; continue; }
+        out.push(lines[i]);
+      }
+      return removed ? { text: out.join('\n'), removed: removed } : { text: text, removed: 0 };
     }
 
     /** Count media segments (URI lines) in a media playlist. */
@@ -860,6 +906,9 @@
       newSequenceState: newSequenceState,
       resequence: resequence,
       countSegments: countSegments,
+      isFmp4: isFmp4,
+      isClientAdMarker: isClientAdMarker,
+      removeClientAdMarkers: removeClientAdMarkers,
       codecFamily: codecFamily,
       parseMaster: parseMaster,
       pickVariant: pickVariant,

@@ -7,6 +7,7 @@
  *   ad-stripped        -> stripped    (no clean backup: ad segments removed)
  *   ad-blanked         -> stripped    (no clean backup, too little left to strip: ad segments
  *                                      listed but answered blank)
+ *   ad-held            -> stripped    (fMP4, no clean backup: player held silently, no ad shown)
  *   ad-unremovable / failure / reload-failed -> failures
  *   standalone-ad-hidden -> standalone (cosmetic)
  *   player-reload      -> reloads
@@ -21,6 +22,7 @@
     'ad-blocked-backup': 'backup',
     'ad-stripped': 'stripped',
     'ad-blanked': 'stripped',
+    'ad-held': 'stripped',
     'ad-unremovable': 'failures',
     'failure': 'failures',
     'reload-failed': 'failures',
@@ -67,6 +69,7 @@
       case 'ad-blocked-backup': return kind + ' ad blocked using backup stream "' + (d.playerType || '?') + '"' + where;
       case 'ad-stripped': return kind + ' ad blocked by removing ' + (d.removed || 0) + ' ad segment(s)' + where;
       case 'ad-blanked': return kind + ' ad blocked by blanking ' + (d.blanked || 0) + ' ad segment(s)' + where;
+      case 'ad-held': return kind + ' ad blocked: stream held silently until it ends (no ad-free backup)' + where;
       case 'ad-unremovable': return 'Ad markers without removable segments (client-side ad?)' + where;
       // No longer emitted (2.0.1 only; replaced by ad-blanked); kept for old logs.
       case 'ad-passthrough': return kind + ' ad played: no clean backup, and removing it would leave nothing to play' + where;
@@ -82,7 +85,7 @@
 
   function toastText(name) {
     if (name === 'ad-blocked-backup') return 'Ad blocked – using backup stream';
-    if (name === 'ad-stripped' || name === 'ad-blanked') return 'Ad blocked – ad segments removed, stream resumes shortly';
+    if (name === 'ad-stripped' || name === 'ad-blanked' || name === 'ad-held') return 'Ad blocked – ad segments removed, stream resumes shortly';
     if (name === 'degraded') return 'AdBrake: strip-only mode for this channel (too many reloads)';
     return null;
   }

@@ -68,6 +68,13 @@
     // the playlist passes through untouched. When a playlist is stripped for real (stitched) ads,
     // these DATERANGE lines are kept with their tracking URLs neutralised (adUrlAttributePattern).
     clientAdDaterangeClasses: ['twitch-maf-ad'],
+    // Client-side ad slot markers removed from every media playlist given to the player (with
+    // settings.blockClientAds): DATERANGE lines of clientAdDaterangeClasses, or of no known class
+    // whose ID starts with one of these prefixes. The player reads them to start a separate ad
+    // video beside the stream; since ~2026-11-25 that ad can shrink the stream into a corner
+    // (TTV-AB 28.0.0 changelog "removes Twitch's client-side ad slot markers", #108; ideas only).
+    // Segments and numbering are untouched. Empty until a live capture shows another ID form.
+    clientAdDaterangeIdPrefixes: [],
 
     // DATERANGE classes that appear in normal playlists and are NOT ads. Lines with these
     // classes are ignored by detection and kept by stripping.
@@ -236,6 +243,18 @@
       gapToleranceMs: 1500,          // a date-time jump bigger than this gets a DISCONTINUITY
       repeatToleranceMs: 500         // an appended segment starting this far before the given end = repeat (event)
     },
+    // fMP4 channels (#EXT-X-MAP), all-ad poll, no clean backup. Blank answers cannot stand in for
+    // fMP4 media the way MPEG-TS null packets do (a Chromium player stops with "error 4000",
+    // TTV-AB 28.0.0, ideas only), so the player is held silently instead (docs/ARCHITECTURE.md
+    // "Silent hold"): a player that has segments gets the newest ones it already has again (it
+    // plays out its buffer and waits); a fresh player's poll is held up to maxMs while the native
+    // playlist is fetched again every pollMs and the backups are asked again, then the native
+    // playlist is blanked with the ad's real init segment. Our choice: maxMs stays well under a
+    // player's playlist request timeout (Twitch polls about every 2 s).
+    fmp4Hold: {
+      maxMs: 6000,
+      pollMs: 2000
+    },
     adSegmentCacheTtlMs: 120000,     // ad segment URLs remembered (P/R: 120 s, §2.3)
     maxTrackedPlaylists: 200,        // memory bound for playlist/variant maps
 
@@ -250,6 +269,25 @@
         minIntervalMs: 60000,        // at most one nudge per this long (and one per ad break)
         userGestureWindowMs: 1500    // a click/key on the player this recently: leave it alone
       }
+    },
+
+    // Recovery countdown (page, src/page/recovery.js): when the main <video> is stuck and the one
+    // nudge did not help, a 5 s countdown the viewer can cancel, then the tab reloads. Idea from
+    // TTV-AB 28.0.2 (changelog only). "Stuck": tab visible, video not paused by the viewer, the
+    // playhead has not advanced for stuckMs of visible, unthrottled time (samples more than
+    // maxSampleGapMs apart, i.e. a throttled background tab, restart the clock, and the first
+    // visibleGraceMs after the tab is shown never count), or video.error is set. The countdown
+    // waits while the viewer types in chat (typingWindowMs), while the video is paused and while
+    // picture-in-picture is on; it stops when the playhead moves again. At most once per tab per
+    // minIntervalMs (sessionStorage, so it survives the reload itself). Our numbers.
+    recovery: {
+      stuckMs: 15000,
+      countdownMs: 5000,
+      minIntervalMs: 600000,
+      typingWindowMs: 4000,
+      maxSampleGapMs: 5000,
+      visibleGraceMs: 10000,
+      storageKey: 'tas:recovery-at'
     },
 
     // Selectors for the player's main <video> and its container (user-gesture tracking).
@@ -850,9 +888,11 @@
      * length; the caller answers the returned ad URLs with a blank response (no network request).
      * Ad DATERANGE, CUE tags and, in an ad context, prefetch / LL-HLS part tags are removed and
      * other DATERANGEs kept with ad URLs neutralised, exactly as stripAds does.
-     * fMP4: the URI of an #EXT-X-MAP used only by ad segments (the ad's init segment) is returned
-     * too (not counted in blanked); a MAP also used by a live segment is not.
-     * Returns { text, blanked, kept, removedUrls, prefetchRemoved }.
+     * fMP4: an #EXT-X-MAP used only by ad segments (the ad's init segment) is NOT blanked: it is
+     * codec setup only (no ad picture or sound), and a blank answer for it (an MP4 'ftyp' with no
+     * 'moov') leaves the player nothing to decode with: Chromium players then stop with a format
+     * error (Twitch "error 4000", TTV-AB 28.0.0). Its URI is returned in adInits (diagnostics).
+     * Returns { text, blanked, kept, removedUrls, adInits, prefetchRemoved }.
      */
     function blankAds(text, cfg) {
       var src = String(text || '');
@@ -904,14 +944,16 @@
         out.push(line);
         extinf = null;
       }
+      var adInits = [];
       for (var k = 0; k < maps.length; k++) {
-        if (maps[k].ad && !maps[k].live) removedUrls.push(maps[k].uri);
+        if (maps[k].ad && !maps[k].live) adInits.push(maps[k].uri);
       }
       return {
         text: out.join('\n') + (endsWithNewline ? '\n' : ''),
         blanked: blanked,
         kept: kept,
         removedUrls: removedUrls,
+        adInits: adInits,
         prefetchRemoved: prefetchRemoved
       };
     }
@@ -1129,6 +1171,48 @@
         for (var q = 0; q < p.tail.length; q++) lines.push(p.tail[q]);
       }
       return { text: lines.filter(function (l) { return l !== ''; }).join('\n') + '\n', appended: appended, repeat: repeat };
+    }
+
+    /** True for a fragmented-MP4 media playlist (it names an init segment, #EXT-X-MAP). */
+    function isFmp4(text) {
+      return String(text || '').indexOf('#EXT-X-MAP:') !== -1;
+    }
+
+    /**
+     * A DATERANGE line that marks a client-side ad slot: its CLASS is one of
+     * cfg.clientAdDaterangeClasses (twitch-maf-ad), or, when its class is not otherwise known,
+     * its ID starts with one of cfg.clientAdDaterangeIdPrefixes. The player reads these lines to
+     * start a separate ad video beside the stream (the stream shrinks into a corner).
+     */
+    function isClientAdMarker(line, cfg) {
+      if (String(line).indexOf('#EXT-X-DATERANGE') !== 0) return false;
+      var cls = daterangeClass(line);
+      if (cls && (cfg.clientAdDaterangeClasses || []).indexOf(cls) !== -1) return true;
+      if (cls && (cfg.ignoredDaterangeClasses.indexOf(cls) !== -1 || cfg.adDaterangeClasses.indexOf(cls) !== -1)) return false;
+      var id = /(?:^|[:,])ID="([^"]*)"/.exec(line);
+      var prefixes = cfg.clientAdDaterangeIdPrefixes || [];
+      for (var i = 0; id && i < prefixes.length; i++) {
+        if (id[1].indexOf(prefixes[i]) === 0) return true;
+      }
+      return false;
+    }
+
+    /**
+     * Remove client-side ad slot markers (isClientAdMarker) from a media playlist; everything
+     * else, segments and numbering included, is left as it is. Returns { text, removed }; text is
+     * the input itself when nothing was removed.
+     */
+    function removeClientAdMarkers(text, cfg) {
+      var src = String(text || '');
+      if (src.indexOf('#EXT-X-DATERANGE') === -1) return { text: text, removed: 0 };
+      var lines = src.split('\n');
+      var out = [];
+      var removed = 0;
+      for (var i = 0; i < lines.length; i++) {
+        if (isClientAdMarker(lines[i].replace(/\r$/, ''), cfg)) { removed++; continue; }
+        out.push(lines[i]);
+      }
+      return removed ? { text: out.join('\n'), removed: removed } : { text: text, removed: 0 };
     }
 
     /** Count media segments (URI lines) in a media playlist. */
@@ -1391,6 +1475,9 @@
       newSequenceState: newSequenceState,
       resequence: resequence,
       countSegments: countSegments,
+      isFmp4: isFmp4,
+      isClientAdMarker: isClientAdMarker,
+      removeClientAdMarkers: removeClientAdMarkers,
       codecFamily: codecFamily,
       parseMaster: parseMaster,
       pickVariant: pickVariant,
@@ -2118,7 +2205,7 @@
       function endBreak(c) {
         emit('ad-end', {
           channel: c.id, midroll: c.midroll,
-          outcome: c.flags.backup ? 'backup' : (c.flags.stripped ? 'stripped' : (c.flags.blanked ? 'blanked' : 'none'))
+          outcome: c.flags.backup ? 'backup' : (c.flags.stripped ? 'stripped' : (c.flags.blanked ? 'blanked' : (c.flags.held ? 'held' : 'none')))
         });
         c.inBreak = false;
         c.flags = {};
@@ -2138,21 +2225,21 @@
           var info = media.get(url);
           var ads = M.hasAds(text, cfg);
           if (!info) {
-            if (!ads) return Promise.resolve(text);
+            if (!ads) return Promise.resolve(withoutAdSlots(null, text));
             var r0 = M.stripAds(text, cfg);
             if (r0.kept > 0 || r0.removed === 0) {
               rememberAdSegments(r0.removedUrls, text);
-              return Promise.resolve(r0.kept > 0 ? r0.text : text);
+              return Promise.resolve(withoutAdSlots(null, r0.kept > 0 ? r0.text : text));
             }
             // Nothing would be left: every segment listed, the ads answered blank.
             var b0 = M.blankAds(text, cfg);
             rememberAdSegments(b0.removedUrls, text);
-            return Promise.resolve(b0.text);
+            return Promise.resolve(withoutAdSlots(null, b0.text));
           }
           c = channels.get(info.key);
           if (!c) return Promise.resolve(text);
           var ch = c;
-          var planP = plan(ch, info, text, ads).then(null, function (e) {
+          var planP = plan(ch, info, url, text, ads).then(null, function (e) {
             log.warn('backup search failed, stripping', e && e.message);
             if (!ads) return { kind: 'native' };
             var st = M.stripAds(text, cfg);
@@ -2162,7 +2249,7 @@
           // one, and state changes (switch events, numbering) happen in that order too.
           var prev = ch.tail || Promise.resolve();
           var out = Promise.all([prev, planP]).then(function (r) {
-            return finalize(ch, url, text, r[1]);
+            return withoutAdSlots(ch, finalize(ch, url, text, r[1]));
           }).then(null, function (e) {
             log.warn('media finalize failed, passing through', e && e.message);
             emit('failure', { channel: ch.id, where: 'media', message: String(e && e.message) });
@@ -2177,8 +2264,71 @@
         }
       }
 
+      /**
+       * Client-side ad slot markers (m3u8.removeClientAdMarkers; twitch-maf-ad) removed from what
+       * the player gets, so it never starts the separate ad video that shrinks the stream into a
+       * corner. With settings.blockClientAds (default on). c: channel state or null.
+       */
+      function withoutAdSlots(c, text) {
+        if (settings().blockClientAds === false || typeof text !== 'string') return text;
+        var r = M.removeClientAdMarkers(text, cfg);
+        if (r.removed && c && !c.slotNoted) {
+          c.slotNoted = true;
+          log.debug('client-side ad slot markers removed for', c.id);
+        }
+        return r.text;
+      }
+
+      /** The player already has segments of this playlist (served untouched or rewritten). */
+      function knowsSegments(url) {
+        var v = views.get(url);
+        return !!v && (v.win.length > 0 || !!v.passthrough);
+      }
+
+      /**
+       * fMP4, all-ad poll, no clean backup (cfg.fmp4Hold, docs/ARCHITECTURE.md "Silent hold").
+       * A player that already has segments: 'hold' (the newest ones it has, listed again).
+       * A fresh player: this poll is held while the native playlist is fetched again every
+       * pollMs and the backups are asked again; the first of a clean native playlist, a native
+       * one with enough live segments to strip, or a clean backup is served. After maxMs: the
+       * latest native playlist blanked (m3u8.blankAds keeps the ad's real init segment).
+       */
+      function fmp4Hold(c, info, url, text, stripped) {
+        if (knowsSegments(url)) return Promise.resolve({ kind: 'hold', stripped: stripped });
+        var hc = cfg.fmp4Hold || {};
+        var every = hc.pollMs > 0 ? hc.pollMs : 2000;
+        var start = now();
+        var latest = text;
+        function blanked() { return { kind: 'blanked', text: latest }; }
+        if (!setT || !(hc.maxMs > 0)) return Promise.resolve(blanked());
+        if (!c.flags.held) {
+          c.flags.held = true;
+          emit('ad-held', { channel: c.id, midroll: c.midroll, fresh: true });
+        }
+        function round() {
+          return new Promise(function (resolve) { setT(resolve, every); }).then(function () {
+            return deps.fetchText(url).then(null, function () { return null; });
+          }).then(function (res) {
+            if (res && res.status === 200 && res.text) {
+              latest = res.text;
+              if (!M.hasAds(latest, cfg)) return { kind: 'native', text: latest };
+              var st = M.stripAds(latest, cfg);
+              if (st.kept >= cfg.sequencer.minSegments) {
+                rememberAdSegments(st.removedUrls, latest);
+                return { kind: 'stripped', stripped: st, text: latest };
+              }
+            }
+            return search(c, info.variant).then(function (b) {
+              if (b) return { kind: 'backup', b: b };
+              return now() - start + every > hc.maxMs ? blanked() : round();
+            });
+          });
+        }
+        return round();
+      }
+
       /** Decide what to serve (may wait for the backup search, bounded by the poll deadline). */
-      function plan(c, info, text, ads) {
+      function plan(c, info, url, text, ads) {
         if (!ads) {
           c.cleanStreak = (c.cleanStreak || 0) + 1;
           if (isBackup(c.serving) && c.cleanStreak < cfg.nativeSwitchBackPolls && canSwap(c)) {
@@ -2210,7 +2360,10 @@
         if (!canSwap(c)) return Promise.resolve(fallback);
         var found = search(c, info.variant);
         return (thin ? found : withDeadline(found)).then(function (b) {
-          return b ? { kind: 'backup', b: b } : fallback;
+          if (b) return { kind: 'backup', b: b };
+          // fMP4: blank answers are no stand-in for fMP4 media: hold the player silently instead.
+          if (thin && M.isFmp4(text)) return fmp4Hold(c, info, url, text, stripped);
+          return fallback;
         });
       }
 
@@ -2235,7 +2388,10 @@
       /** Apply a plan (in request order) and build the answer. */
       function finalize(c, url, original, pl) {
         c.served = true;
+        // pl.text: a newer native playlist fetched during an fMP4 hold replaces the polled one.
+        if (pl.text) original = pl.text;
         if (pl.kind === 'blanked') return sequenced(c, url, original, serveBlanked(c, original), 'native');
+        if (pl.kind === 'hold') return sequenced(c, url, original, serveHold(c, pl.stripped), 'native');
         if (pl.kind === 'native') {
           if (c.inBreak) endBreak(c);
           setServing(c, 'native');
@@ -2270,7 +2426,8 @@
           rememberAdSegments(bl.removedUrls, original);
           if (!c.flags.blanked) {
             c.flags.blanked = true;
-            emit('ad-blanked', { channel: c.id, midroll: c.midroll, blanked: bl.blanked });
+            // After an fMP4 hold (ad-held already counted this break) the event is not repeated.
+            if (!c.flags.held) emit('ad-blanked', { channel: c.id, midroll: c.midroll, blanked: bl.blanked });
           }
           setServing(c, 'blanked');
           return bl.text;
@@ -2278,6 +2435,22 @@
           emit('failure', { channel: c.id, where: 'blank', message: String(e && e.message) });
           return original;
         }
+      }
+
+      /**
+       * fMP4 silent hold for a player that has segments: the stripped native playlist (no ad
+       * segment, usually none at all), which resequence turns into the newest segments the
+       * player already has, under their numbers: nothing new to decode, the player plays out its
+       * buffer and waits. Never blank fMP4 media (cfg.fmp4Hold).
+       */
+      function serveHold(c, stripped) {
+        rememberAdSegments(stripped.removedUrls, '#EXT-X-MAP:');
+        if (!c.flags.held) {
+          c.flags.held = true;
+          emit('ad-held', { channel: c.id, midroll: c.midroll, fresh: false });
+        }
+        setServing(c, 'hold');
+        return stripped.text;
       }
 
       function serveStripped(c, original, stripped) {
@@ -2844,11 +3017,299 @@
 
 ;
 
+// ---- src/page/autorefresh.js ----
+/*
+ * Auto-refresh countdown (MAIN world, Twitch only). Numbers in cfg.recovery; docs/ARCHITECTURE.md
+ * "Auto-refresh countdown". Idea from TTV-AB 28.0.2 (changelog only; no code taken).
+ *
+ * When the main Twitch <video> is stuck and stays stuck (the one nudge of health.js did not help),
+ * a small notice counts down cfg.recovery.countdownMs with a Cancel button, then the tab reloads.
+ *
+ * Armed only after something that can wedge the player: a worker event (ad-detected,
+ * playlist-switch, ad-held, ad-blanked) or an 'error' / 'stalled' / 'waiting' event of a video.
+ * While armed, one sample every cfg.health.sampleMs; disarmed again once playback has been fine
+ * for a while. No timer otherwise.
+ *
+ * "Stuck" is judged only on visible, unthrottled time (a background tab is never declared dead):
+ *  - tab hidden: the clock restarts; after the tab is shown again the first visibleGraceMs never
+ *    count (the player catches up by itself);
+ *  - two samples more than maxSampleGapMs apart (timers throttled): the clock restarts;
+ *  - video paused (by the viewer or the player) and no video.error: not stuck;
+ *  - video.error set, or the playhead not advancing while playing, for stuckMs: stuck;
+ *  - never while the worker holds the player on purpose (serving 'hold' or 'blanked': fMP4
+ *    silent hold, blanked preroll) until that ends (another playlist-switch, or ad-end).
+ * The countdown only runs down while the tab is visible, the viewer is not typing (a key in an
+ * input / textarea / contenteditable in the last typingWindowMs, or one focused), the video is not
+ * paused without an error and picture-in-picture is off. It stops for good when the playhead moves
+ * again or the viewer cancels. At most one countdown per tab per minIntervalMs (sessionStorage,
+ * so the limit survives the reload it causes; without storage: once per page).
+ *
+ * opts.isEnabled() false: nothing starts, a running countdown is cancelled. Every step is wrapped.
+ */
+(function (root) {
+  'use strict';
+  var ns = root.__TAS__;
+  if (!ns || !ns.config) throw new Error('[TAS] autorefresh.js needs config.js first');
+
+  var ARM_EVENTS = ['ad-detected', 'playlist-switch', 'ad-held', 'ad-blanked', 'ad-end'];
+  var DISARM_AFTER_MS = 60000; // fine this long after the last arm: the sampler stops
+
+  /**
+   * @param opts { cfg, log, doc, win, isEnabled, emit(name, data),
+   *               now?, setInterval?, clearInterval?, storage? (sessionStorage-like or null),
+   *               reload?(), ui? ({ show(seconds, onCancel), update(seconds), hide() }) }
+   */
+  function createAutoRefresh(opts) {
+    var cfg = opts.cfg;
+    var rc = cfg.recovery;
+    var sampleMs = cfg.health.sampleMs;
+    var log = opts.log;
+    var doc = opts.doc;
+    var win = opts.win;
+    var now = opts.now || function () { return Date.now(); };
+    var setIv = opts.setInterval || function (f, ms) { return setInterval(f, ms); };
+    var clearIv = opts.clearInterval || function (id) { clearInterval(id); };
+    var emit = opts.emit || function () {};
+    var isEnabled = opts.isEnabled || function () { return true; };
+    var reload = opts.reload || function () { win.location.reload(); };
+    var ui = opts.ui || domUi(doc);
+    var storage = opts.storage !== undefined ? opts.storage : sessionStore(win);
+
+    var timer = null;
+    var armedAt = -Infinity;
+    var lastSampleAt = null;
+    var lastTime = null;           // playhead at the last sample
+    var stuckSince = null;         // visible, unthrottled stuck time starts here
+    var visibleSince = -Infinity;  // tab shown again at (grace period)
+    var lastTypingAt = -Infinity;
+    var countdown = null;          // { left (ms), lastAt }
+    var usedThisPage = false;
+    var holding = false;           // the worker serves a hold / blanked playlist on purpose
+
+    function visible() {
+      return !doc || doc.visibilityState === undefined || doc.visibilityState === 'visible';
+    }
+
+    function isMainVideo(v) {
+      return !!v && v.nodeName === 'VIDEO' && String(v.currentSrc || v.src || '').indexOf('blob:') === 0;
+    }
+
+    function findVideo() {
+      var vids = doc.querySelectorAll(cfg.player.videoSelector);
+      for (var i = 0; i < vids.length; i++) if (isMainVideo(vids[i])) return vids[i];
+      return null;
+    }
+
+    function isTypingTarget(t) {
+      if (!t) return false;
+      var tag = String(t.nodeName || '').toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || !!t.isContentEditable;
+    }
+
+    function typing(t) {
+      if (t - lastTypingAt <= rc.typingWindowMs) return true;
+      try { return isTypingTarget(doc.activeElement); } catch (e) { return false; }
+    }
+
+    function pip() {
+      try { return !!doc.pictureInPictureElement; } catch (e) { return false; }
+    }
+
+    // ------------------------------------------------------------- rate limit (per tab)
+    function lastUsedAt() {
+      try {
+        var v = storage ? parseInt(storage.getItem(rc.storageKey), 10) : NaN;
+        return isNaN(v) ? -Infinity : v;
+      } catch (e) { return -Infinity; }
+    }
+
+    function allowed(t) {
+      if (usedThisPage) return false;
+      return t - lastUsedAt() >= rc.minIntervalMs;
+    }
+
+    function markUsed(t) {
+      usedThisPage = true;
+      try { if (storage) storage.setItem(rc.storageKey, String(t)); } catch (e) { /* once per page then */ }
+    }
+
+    // ------------------------------------------------------------- sampler
+    function arm() {
+      if (!isEnabled()) return;
+      armedAt = now();
+      if (timer === null) {
+        lastSampleAt = null;
+        lastTime = null;
+        stuckSince = null;
+        timer = setIv(sample, sampleMs);
+      }
+    }
+
+    function disarm() {
+      if (timer !== null) { clearIv(timer); timer = null; }
+      lastSampleAt = null;
+      lastTime = null;
+      stuckSince = null;
+    }
+
+    function sample() {
+      try {
+        if (!isEnabled()) { cancel('disabled'); disarm(); return; }
+        var t = now();
+        var gap = lastSampleAt === null ? 0 : t - lastSampleAt;
+        lastSampleAt = t;
+        var v = findVideo();
+        var time = v ? v.currentTime : null;
+        var moved = v && lastTime !== null && Math.abs(time - lastTime) > 0.05;
+        lastTime = time;
+
+        if (countdown) { tickCountdown(v, t, moved); return; }
+
+        if (holding || !visible() || gap > rc.maxSampleGapMs || t - visibleSince < rc.visibleGraceMs) {
+          stuckSince = null; // a deliberate hold, background or throttled time never counts
+          return;
+        }
+        var broken = !!(v && v.error);
+        var frozen = !!v && !v.paused && !v.ended && !moved;
+        if (!broken && !frozen) {
+          stuckSince = null;
+          if (t - armedAt > DISARM_AFTER_MS) disarm();
+          return;
+        }
+        if (stuckSince === null) { stuckSince = t; return; }
+        if (t - stuckSince >= rc.stuckMs && allowed(t)) startCountdown(t, broken ? 'error' : 'frozen');
+      } catch (e) {
+        log.warn('recovery sample failed', e && e.message);
+        disarm();
+      }
+    }
+
+    // ------------------------------------------------------------- countdown
+    function startCountdown(t, why) {
+      countdown = { left: rc.countdownMs, lastAt: t };
+      markUsed(t);
+      log.debug('player stuck (' + why + '): reload countdown');
+      emit('recovery-countdown', { why: why, seconds: Math.ceil(rc.countdownMs / 1000) });
+      try { ui.show(Math.ceil(rc.countdownMs / 1000), function () { cancel('viewer'); }); } catch (e) { /* no notice */ }
+    }
+
+    function waiting(v, t) {
+      return !visible() || typing(t) || pip() || (!!v && v.paused && !v.error);
+    }
+
+    function tickCountdown(v, t, moved) {
+      if (moved && v && !v.paused) { cancel('recovered'); return; }
+      var dt = t - countdown.lastAt;
+      countdown.lastAt = t;
+      if (waiting(v, t) || dt > rc.maxSampleGapMs) return; // paused countdown
+      countdown.left -= dt;
+      if (countdown.left > 0) {
+        try { ui.update(Math.ceil(countdown.left / 1000)); } catch (e) { /* ignore */ }
+        return;
+      }
+      countdown = null;
+      try { ui.hide(); } catch (e) { /* ignore */ }
+      disarm();
+      emit('recovery-reload', {});
+      try { reload(); } catch (e) { log.warn('reload failed', e && e.message); }
+    }
+
+    function cancel(why) {
+      if (!countdown) return;
+      countdown = null;
+      stuckSince = null;
+      try { ui.hide(); } catch (e) { /* ignore */ }
+      emit('recovery-cancelled', { why: why });
+    }
+
+    // ------------------------------------------------------------- listeners
+    function onVideoTrouble(e) {
+      try { if (isMainVideo(e && e.target)) arm(); } catch (err) { /* ignore */ }
+    }
+
+    function onKey(e) {
+      try { if (e && e.isTrusted !== false && isTypingTarget(e.target)) lastTypingAt = now(); } catch (err) { /* ignore */ }
+    }
+
+    function onVisibility() {
+      try { if (visible()) { visibleSince = now(); stuckSince = null; } } catch (err) { /* ignore */ }
+    }
+
+    if (doc && typeof doc.addEventListener === 'function') {
+      // Media events do not bubble, but a capturing listener on the document sees them.
+      ['error', 'stalled', 'waiting'].forEach(function (type) { doc.addEventListener(type, onVideoTrouble, true); });
+      doc.addEventListener('keydown', onKey, true);
+      doc.addEventListener('visibilitychange', onVisibility, true);
+    }
+
+    function onEvent(name, data) {
+      try {
+        if (!isEnabled()) return;
+        if (name === 'playlist-switch') holding = !!data && (data.to === 'hold' || data.to === 'blanked');
+        else if (name === 'ad-end') holding = false;
+        if (ARM_EVENTS.indexOf(name) !== -1) arm();
+      } catch (e) {
+        log.warn('recovery event failed', e && e.message);
+      }
+    }
+
+    return {
+      onEvent: onEvent,
+      sample: sample,
+      isArmed: function () { return timer !== null; },
+      isCountingDown: function () { return !!countdown; },
+      cancel: function () { cancel('viewer'); }
+    };
+  }
+
+  function sessionStore(win) {
+    try { return win && win.sessionStorage ? win.sessionStorage : null; } catch (e) { return null; }
+  }
+
+  /** The notice: a closed shadow root at the bottom of the page, text only, one Cancel button. */
+  function domUi(doc) {
+    var host = null, label = null;
+    function text(s) { return 'Stream stuck. Reloading in ' + s + ' s'; }
+    return {
+      show: function (seconds, onCancel) {
+        if (!doc || !doc.createElement || host) return;
+        host = doc.createElement('div');
+        var shadow = host.attachShadow({ mode: 'closed' });
+        var box = doc.createElement('div');
+        box.setAttribute('role', 'status');
+        box.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;' +
+          'background:rgba(24,24,27,.92);color:#fff;font:14px/1.4 system-ui,sans-serif;padding:10px 14px;' +
+          'border-radius:8px;display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.4)';
+        label = doc.createElement('span');
+        label.textContent = text(seconds);
+        var btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Cancel';
+        btn.style.cssText = 'font:inherit;color:#fff;background:#e11d48;border:0;border-radius:6px;padding:4px 10px;cursor:pointer';
+        btn.addEventListener('click', function () { onCancel(); });
+        box.appendChild(label);
+        box.appendChild(btn);
+        shadow.appendChild(box);
+        (doc.body || doc.documentElement).appendChild(host);
+      },
+      update: function (seconds) { if (label) label.textContent = text(seconds); },
+      hide: function () {
+        if (host && host.parentNode) host.parentNode.removeChild(host);
+        host = null; label = null;
+      }
+    };
+  }
+
+  ns.autoRefresh = { createAutoRefresh: createAutoRefresh };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+;
+
 // ---- src/page/page.js ----
 /*
  * Page script (MAIN world, document_start). Last file of build/main-world.js (tools/build.py),
  * after config.js, settings.js, logger.js, frame.js, m3u8.js, gql.js, processor.js,
- * worker-main.js, worker-source.js and health.js; declared in manifest.json.
+ * worker-main.js, worker-source.js, health.js and autorefresh.js; declared in manifest.json.
  *
  * It:
  *  1. hooks window.fetch to capture the GQL headers (Client-ID, Device-ID, Authorization,
@@ -2857,8 +3318,9 @@
  *  2. replaces window.Worker with a subclass that wraps Twitch's blob workers with our
  *     worker code (src/core/worker-source.js);
  *  3. answers token requests from workers using the page's real fetch and captured headers;
- *  4. passes worker events to the ISOLATED-world bridge (stats, toast) and to health.js
- *     (playback metrics and the one gated nudge after a playlist switch);
+ *  4. passes worker events to the ISOLATED-world bridge (stats, toast), to health.js
+ *     (playback metrics and the one gated nudge after a playlist switch) and to autorefresh.js
+ *     (a stuck player is reloaded after a cancellable 5 s countdown);
  *  5. with settings.blockClientAds, answers Twitch's client-side ad requests (m3u8.isClientAdUrl,
  *     GET) locally with a successful "no ad" (no fill): an empty VAST document with status 200
  *     (m3u8.noAdResponse; /ads/format gets an empty 204), on live and VOD. The request succeeds
@@ -2891,6 +3353,7 @@
   var buildWorkerSource = ns.buildWorkerSource;
   var isWrappedWorkerSource = ns.isWrappedWorkerSource;
   var Health = ns.health;
+  var AutoRefresh = ns.autoRefresh;
   var parts = {
     m3u8Factory: ns.m3u8Factory,
     processorFactory: ns.processorFactory,
@@ -2963,6 +3426,22 @@
       toBridge({ type: 'event', name: name, data: data });
     }
   });
+
+  // Auto-refresh countdown (src/page/autorefresh.js): a stuck player is reloaded after a 5 s notice the
+  // viewer can cancel; judged on visible, unthrottled time only.
+  var autoRefresh = null;
+  try {
+    autoRefresh = AutoRefresh ? AutoRefresh.createAutoRefresh({
+      cfg: cfg,
+      log: log,
+      doc: doc,
+      win: root,
+      isEnabled: isEnabled,
+      emit: function (name, data) { toBridge({ type: 'event', name: name, data: data }); }
+    }) : null;
+  } catch (e) {
+    log.warn('auto-refresh unavailable', e && e.message);
+  }
 
   // ------------------------------------------------------------------ fetch hook
   var realFetch = root.fetch;
@@ -3135,6 +3614,7 @@
       log.debug('event', msg.name, msg.data);
       toBridge({ type: 'event', name: msg.name, data: msg.data });
       health.onEvent(msg.name, msg.data);
+      if (autoRefresh) autoRefresh.onEvent(msg.name, msg.data);
     }
   }
 

@@ -109,7 +109,8 @@ test('smaller file: source comments and blank lines stripped, only the build not
   // 152000: youtube-playability-recover also guards fetched player responses (JSON.parse / Response.json), 2026-11-22
   // 158000: Twitch low-quality ad-free bridge during ad breaks (twitchAdQuality, processor.js), 2026-11-23
   // 163000: Twitch blanked native in the thin case (m3u8.blankAds) and the GQL FetchAds answer, 2026-11-23
-  assert.ok(SRC.length < 163000, 'size ' + SRC.length);
+  // 180000: Twitch fMP4 silent hold, client-side ad slot markers, auto-refresh countdown (autorefresh.js), 2026-12-01
+  assert.ok(SRC.length < 180000, 'size ' + SRC.length);
   assert.includes(readFile('build/main-world.js'), '\n * ', 'the extension bundle keeps its comments');
 });
 
