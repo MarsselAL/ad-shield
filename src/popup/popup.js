@@ -70,6 +70,18 @@
     if (typeof n === 'number' && el.classList) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
   }
 
+  /** The top page's timeOrigin from src/content/general.js, or 0 (no page script there). */
+  function pageTime(tabId) {
+    return new Promise(function (resolve) {
+      try {
+        chrome.tabs.sendMessage(tabId, { type: 'as-page-t' }, { frameId: 0 }, function (resp) {
+          void chrome.runtime.lastError; // no receiver: not a web page, or blocking off there
+          resolve(resp && typeof resp.t === 'number' ? resp.t : 0);
+        });
+      } catch (e) { resolve(0); }
+    });
+  }
+
   function refreshCounts() {
     if (!activeTab || typeof activeTab.id !== 'number') return Promise.resolve();
     var now = Date.now();
@@ -79,8 +91,11 @@
     }
     lastCounts = now;
     var key = 'page:' + activeTab.id;
-    return chrome.storage.session.get(key).then(function (r) {
-      var page = r[key] || { t: 0, hidden: 0, rejected: 0 };
+    return Promise.all([chrome.storage.session.get(key), pageTime(activeTab.id)]).then(function (res) {
+      var page = res[0][key] || { t: 0, hidden: 0, rejected: 0 };
+      // Pages of sites without site data never wake the background (src/content/general.js), so
+      // the stored record may be an earlier page's: the page's own time origin wins.
+      if (res[1] > 0 && page.t !== res[1]) page = { t: res[1], hidden: 0, rejected: 0 };
       var filter = { tabId: activeTab.id };
       if (page.t > 0) filter.minTimeStamp = page.t;
       return chrome.declarativeNetRequest.getMatchedRules(filter).then(function (res) {
