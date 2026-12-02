@@ -42,7 +42,8 @@ test('ruleText: domains (naming the one that matched), url filters, types, party
   assert.includes(R.ruleText(ruleOf('trackers', 1)), 'on twitch.tv');
   assert.includes(R.ruleText(ruleOf('unwrap', 1)), 'except on ');
   assert.equal(R.ruleText(null), '');
-  assert.equal(R.ruleText({ condition: {} }), 'every matching request');
+  assert.equal(R.ruleText({ condition: {} }), 'all requests');
+  assert.equal(R.ruleText(ruleOf('gpc', 1)), 'all requests (page)');
 });
 
 test('rows from getMatchedRules: newest first, described once the rules are looked up', function () {

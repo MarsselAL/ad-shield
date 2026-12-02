@@ -122,6 +122,7 @@
     }
     if (c.urlFilter) parts.push('addresses matching ' + JSON.stringify(String(c.urlFilter).slice(0, 160)));
     if (c.regexFilter) parts.push('addresses matching a pattern');
+    if (!parts.length) parts.push('all requests');
     if (Array.isArray(c.resourceTypes) && c.resourceTypes.length && c.resourceTypes.length < 6) {
       parts.push('(' + c.resourceTypes.map(function (t) { return TYPES[t] || t; }).join(', ') + ')');
     }
@@ -129,7 +130,6 @@
     else if (c.domainType === 'firstParty') parts.push('from the same site');
     if (Array.isArray(c.initiatorDomains) && c.initiatorDomains.length) parts.push('on ' + listText(c.initiatorDomains, 3));
     if (Array.isArray(c.excludedInitiatorDomains) && c.excludedInitiatorDomains.length) parts.push('except on ' + listText(c.excludedInitiatorDomains, 2));
-    if (!parts.length) parts.push('every matching request');
     return parts.join(' ');
   }
 

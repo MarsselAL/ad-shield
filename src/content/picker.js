@@ -58,8 +58,10 @@
   var box = el('div', 'position:fixed;display:none;pointer-events:none;box-sizing:border-box;' +
     'border:2px solid #e5242b;background:rgba(229,36,43,.14);border-radius:4px;');
   var panel = el('div', 'position:fixed;right:16px;bottom:16px;width:360px;max-width:calc(100vw - 32px);' +
-    'box-sizing:border-box;padding:14px;border-radius:16px;background:rgba(255,255,255,.82);color:#1c1c1e;' +
-    'pointer-events:auto;-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);' +
+    'box-sizing:border-box;padding:14px;border-radius:16px;background:rgba(255,255,255,.97);color:#1c1c1e;' +
+    // No backdrop-filter: Intersection Observer v2 counts it as an effect and would report the
+    // panel as never visible (the clickjacking guard), so the glass look is an opaque white.
+    'pointer-events:auto;' +
     'box-shadow:0 1px 2px rgba(0,0,0,.06),0 12px 36px rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.6);' + FONT);
   var title = el('div', 'font-weight:600;margin:0 0 4px;', zap ? 'AdBrake: zap elements' : 'AdBrake: hide an element');
   var hint = el('div', 'color:#636366;margin:0 0 8px;', zap
