@@ -253,13 +253,16 @@ test('blankAds midroll: live, ad, live kept in order; only the ad URLs returned'
   assert.equal(r.kept, st.kept);
   assert.deepEqual(tagLines(r.text, '#EXT-X-MEDIA-SEQUENCE'), tagLines(src, '#EXT-X-MEDIA-SEQUENCE'));
 });
-test('blankAds fMP4 preroll: an init segment (EXT-X-MAP) used only by ad segments is blanked too, MAP line kept', function () {
+// TTV-AB 28.0.0 (changelog, ideas only): "error 4000" on fMP4 channels in Chromium. A blank
+// answer for the ad's init segment (an MP4 'ftyp' without 'moov') leaves nothing to decode with.
+test('blankAds fMP4 preroll: the ad-only init segment (EXT-X-MAP) is NOT blanked (reported in adInits), MAP line kept', function () {
   var src = fixture('fmp4-preroll.m3u8');
   var r = M.blankAds(src, cfg);
   assert.deepEqual(segUrls(r.text), segUrls(src));
   assert.deepEqual(tagLines(r.text, '#EXT-X-MAP'), tagLines(src, '#EXT-X-MAP'));
   assert.equal(r.blanked, 3);
-  assert.deepEqual(r.removedUrls, segUrls(src).concat(['https://synth0000.cloudfront.hls.ttvnw.net/SYNTH-ad-init.mp4']));
+  assert.deepEqual(r.removedUrls, segUrls(src), 'media segments only');
+  assert.deepEqual(r.adInits, ['https://synth0000.cloudfront.hls.ttvnw.net/SYNTH-ad-init.mp4']);
 });
 test('blankAds fMP4: a MAP shared by ad and live segments is not blanked', function () {
   var src = '#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:1\n#EXT-X-MAP:URI="https://x.invalid/init.mp4"\n' +
@@ -780,4 +783,45 @@ test('TS playlists: stripAds and resequence never write a MAP', function () {
     assert.notIncludes(t, '#EXT-X-MAP', f);
     assert.notIncludes(M.resequence(st, t, 'native', cfg.sequencer).text, '#EXT-X-MAP', f);
   });
+});
+
+// ------------------------------------------------------------------ 2026-11-25 Twitch changes
+test('isFmp4: true only with an #EXT-X-MAP init segment', function () {
+  assert.ok(M.isFmp4(fixture('fmp4-preroll.m3u8')));
+  assert.ok(M.isFmp4(fixture('fmp4-midroll.m3u8')));
+  assert.notOk(M.isFmp4(fixture('preroll.m3u8')));
+  assert.notOk(M.isFmp4(''));
+  assert.notOk(M.isFmp4(null));
+});
+
+// Client-side ad slot markers (twitch-maf-ad): the player reads them to start a separate ad video
+// that can shrink the stream into a corner (TTV-AB 28.0.0 #108, ideas only).
+test('removeClientAdMarkers: twitch-maf-ad DATERANGE removed, every other line byte for byte', function () {
+  var src = fixture('maf-ad.m3u8');
+  var r = M.removeClientAdMarkers(src, cfg);
+  assert.equal(r.removed, 1);
+  assert.notIncludes(r.text, 'CLASS="twitch-maf-ad"');
+  var expected = src.split('\n').filter(function (l) { return l.indexOf('CLASS="twitch-maf-ad"') === -1; }).join('\n');
+  assert.equal(r.text, expected);
+  assert.deepEqual(segUrls(r.text), segUrls(src));
+  assert.notOk(M.hasAds(r.text, cfg));
+});
+test('removeClientAdMarkers: session / stream-source / stitched-ad / quartile DATERANGEs are kept', function () {
+  var src = fixture('midroll-ft.m3u8') + fixture('preroll.m3u8');
+  var r = M.removeClientAdMarkers(src, cfg);
+  assert.equal(r.removed, 0);
+  assert.equal(r.text, src, 'same string returned');
+  assert.equal(M.removeClientAdMarkers(fixture('clean.m3u8'), cfg).text, fixture('clean.m3u8'));
+});
+test('removeClientAdMarkers: CRLF lines and a configured ID prefix for a class-less marker', function () {
+  var c2 = Object.assign({}, cfg, { clientAdDaterangeIdPrefixes: ['slot-'] });
+  var src = '#EXTM3U\r\n#EXT-X-DATERANGE:ID="slot-1",START-DATE="2026-11-25T00:00:00Z"\r\n' +
+    '#EXT-X-DATERANGE:ID="slot-2",CLASS="twitch-session",START-DATE="2026-11-25T00:00:00Z"\r\n' +
+    '#EXT-X-DATERANGE:ID="x",CLASS="twitch-maf-ad",START-DATE="2026-11-25T00:00:00Z"\r\n#EXTINF:2.000,live\r\na.ts\r\n';
+  var r = M.removeClientAdMarkers(src, c2);
+  assert.equal(r.removed, 2);
+  assert.includes(r.text, 'twitch-session', 'a known non-ad class wins over the ID prefix');
+  assert.equal(M.removeClientAdMarkers(src, cfg).removed, 1, 'no ID prefixes by default');
+  assert.ok(M.isClientAdMarker('#EXT-X-DATERANGE:CLASS="twitch-maf-ad",ID="a"', cfg));
+  assert.notOk(M.isClientAdMarker('#EXTINF:2.000,live', cfg));
 });

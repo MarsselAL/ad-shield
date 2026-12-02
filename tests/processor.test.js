@@ -318,16 +318,17 @@ function announcing(type, line) {
 
 // TTV-AB #98: a client-side ad (twitch-maf-ad) is a separate video beside the stream; the
 // playlist's segments are all live. Nothing to replace: no backup search, no stripping.
-test('client-side ad marker only (twitch-maf-ad), all segments live: untouched, no backup search, no events', function () {
+test('client-side ad marker only (twitch-maf-ad), all segments live: only the marker removed, no backup search, no events', function () {
   var maf = fixture('maf-ad.m3u8');
+  var noMarker = M.removeClientAdMarkers(maf, cfg).text;
   var w = makeWorld(allTypes(cleanFor('x')));
   w.proc.onMaster(MASTER_URL, MASTER);
   var tokens = w.tokens.slice();
   return w.proc.onMedia(NATIVE_720, maf).then(function (out) {
-    assert.equal(out, maf, 'byte for byte');
+    assert.equal(out, noMarker, 'byte for byte, without the client-side ad slot marker');
     return w.proc.onMedia(NATIVE_720, maf);
   }).then(function (out) {
-    assert.equal(out, maf);
+    assert.equal(out, noMarker);
     assert.deepEqual(w.tokens, tokens, 'no token beyond the master prewarm');
     assert.equal(w.fetched.filter(function (u) { return u.indexOf('https://usher.ttvnw.net/') !== 0; }).length, 0, 'no backup media fetch');
     assert.ok(w.fetched.length <= 1, 'at most the prewarmed master');
@@ -1372,13 +1373,150 @@ test('unknown media playlist with only ad segments: blanked, not the original', 
   });
 });
 
-test('fMP4 blanked preroll: ad init segment blanked too, answered as MP4', function () {
-  var fm = fixture('fmp4-preroll.m3u8');
-  var w = makeWorld(allTypes(fm));
+// ------------------------------------------------------------------ fMP4 silent hold (cfg.fmp4Hold)
+// TTV-AB 28.0.0 (changelog, ideas only): on fMP4 channels a Chromium player stops with "error
+// 4000" when ads are answered blank and no backup is ready. Blank answers are no stand-in for
+// fMP4 media, so the player is held silently instead.
+var FMP4_PRE = fixture('fmp4-preroll.m3u8');
+var FMP4_AD_INIT = 'https://synth0000.cloudfront.hls.ttvnw.net/SYNTH-ad-init.mp4';
+
+/** World with manual timers that advance the clock; nativeTexts: what a re-fetch of NATIVE_720 returns, in turn. */
+function holdWorld(mediaByType, nativeTexts) {
+  var w = makeWorld(mediaByType);
+  w.timers = [];
+  w.deps.setTimeout = function (f, ms) { w.timers.push({ f: f, ms: ms }); return w.timers.length; };
+  w.deps.clearTimeout = function () {};
+  var base = w.deps.fetchText;
+  w.nativeFetches = 0;
+  w.deps.fetchText = function (url) {
+    if (url === NATIVE_720) {
+      var t = nativeTexts[Math.min(w.nativeFetches, nativeTexts.length - 1)];
+      w.nativeFetches++;
+      return Promise.resolve({ status: 200, text: t });
+    }
+    return base(url);
+  };
+  /** Fire every pending timer once (advancing the clock by its delay), then let promises run. */
+  w.tick = function () {
+    var due = w.timers.filter(function (x) { return !x.fired; });
+    due.forEach(function (x) { x.fired = true; w.t += x.ms; x.f(); });
+    return flush();
+  };
+  w.proc = __TAS__.createProcessor(w.deps);
   w.proc.onMaster(MASTER_URL, MASTER);
-  return w.proc.onMedia(NATIVE_720, fm).then(function (out) {
-    assert.deepEqual(segUrls(out), segUrls(fm));
-    assert.ok(w.proc.isAdSegment('https://synth0000.cloudfront.hls.ttvnw.net/SYNTH-ad-init.mp4'));
-    assert.equal(w.proc.adSegmentFormat('https://synth0000.cloudfront.hls.ttvnw.net/SYNTH-ad-0.mp4'), 'mp4');
+  return w;
+}
+function runTicks(w, p, max) {
+  var settled = false, val;
+  p.then(function (v) { settled = true; val = v; });
+  function step(n) {
+    return flush().then(flush).then(flush).then(function () {
+      if (settled || n >= max) return val;
+      return w.tick().then(function () { return step(n + 1); });
+    });
+  }
+  return step(0).then(function (v) { return { settled: settled, out: v }; });
+}
+
+test('fMP4 fresh preroll, no clean backup ever: poll held (native fetched again), then blanked with the REAL ad init', function () {
+  var w = holdWorld(allTypes(FMP4_PRE), [FMP4_PRE]);
+  var settled = false;
+  var p = w.proc.onMedia(NATIVE_720, FMP4_PRE).then(function (o) { settled = true; return o; });
+  return flush().then(flush).then(flush).then(function () {
+    assert.notOk(settled, 'held, not answered at once');
+    assert.ok(w.names().indexOf('ad-held') !== -1, 'ad-held emitted when the hold starts');
+    return runTicks(w, p, 20);
+  }).then(function (r) {
+    assert.ok(r.settled, 'answered within the hold limit');
+    assert.ok(w.nativeFetches >= 2, 'native playlist fetched again while held');
+    assert.ok(w.nativeFetches <= Math.ceil(cfg.fmp4Hold.maxMs / cfg.fmp4Hold.pollMs), 'bounded by maxMs');
+    assert.deepEqual(segUrls(r.out), segUrls(FMP4_PRE), 'full length: never an empty playlist for a fresh player');
+    assert.includes(r.out, '#EXT-X-MAP:URI="' + FMP4_AD_INIT + '"');
+    assert.notOk(w.proc.isAdSegment(FMP4_AD_INIT), 'the ad init segment is fetched for real (codec setup, no ad media)');
+    assert.ok(w.proc.isAdSegment(segUrls(FMP4_PRE)[0]), 'ad media answered blank');
+    assert.equal(w.names().indexOf('ad-blanked'), -1, 'the break is counted once (ad-held)');
+    assert.equal(w.names().filter(function (n) { return n === 'ad-held'; }).length, 1);
+    assert.equal(w.proc.stateOf('somechannel').serving, 'blanked');
+  });
+});
+
+test('fMP4 fresh preroll: native turns clean while held -> the clean native playlist is served, break ends', function () {
+  var clean = pl({ seq: 0, live: 600, from: 600, to: 603, prefix: 'native-', map: 'A' });
+  var w = holdWorld(allTypes(FMP4_PRE), [FMP4_PRE, clean]);
+  return runTicks(w, w.proc.onMedia(NATIVE_720, FMP4_PRE), 20).then(function (r) {
+    assert.ok(r.settled);
+    assert.equal(r.out, clean);
+    assert.notIncludes(r.out, 'SYNTH-ad');
+    assert.equal(w.proc.stateOf('somechannel').serving, 'native');
+    var end = w.events.filter(function (e) { return e.name === 'ad-end'; })[0];
+    assert.ok(end, 'ad-end');
+    assert.equal(end.data.outcome, 'held');
+  });
+});
+
+test('fMP4 fresh preroll: native gains enough live segments while held -> served stripped (ads removed)', function () {
+  // The preroll's last ad segments, then the live ones under their own init segment.
+  var mixed = FMP4_PRE + '#EXT-X-DISCONTINUITY\n' + pl({ seq: 0, from: 602, to: 605, prefix: 'native-', map: 'A' })
+    .split('\n').filter(function (l) { return l.indexOf('#EXT-X-MAP') === 0 || l.indexOf('#EXTINF') === 0 || l.indexOf('#EXT-X-PROGRAM') === 0 || l.indexOf(SEGB) === 0; }).join('\n') + '\n';
+  var w = holdWorld(allTypes(FMP4_PRE), [mixed]);
+  return runTicks(w, w.proc.onMedia(NATIVE_720, FMP4_PRE), 20).then(function (r) {
+    assert.ok(r.settled);
+    assert.deepEqual(segUrls(r.out).map(function (u) { return u.replace(SEGB, ''); }), ['native-602.mp4', 'native-603.mp4', 'native-604.mp4', 'native-605.mp4']);
+    assert.includes(r.out, 'init-A.mp4');
+    assert.equal(w.proc.stateOf('somechannel').serving, 'stripped');
+  });
+});
+
+test('fMP4 fresh preroll: a backup turns clean while held -> backup served', function () {
+  var w = holdWorld(allTypes(FMP4_PRE), [FMP4_PRE]);
+  w.settings.playerTypes = ['embed'];
+  var p = w.proc.onMedia(NATIVE_720, FMP4_PRE);
+  return flush().then(function () {
+    // The first search found embed with its own preroll; now it is clean.
+    w.deps.fetchText = (function (prev) {
+      return function (url) {
+        if (url === backupMedia720('embed')) return Promise.resolve({ status: 200, text: pl({ seq: 1, live: 700, from: 700, to: 703, prefix: 'embed-', map: 'B' }) });
+        return prev(url);
+      };
+    })(w.deps.fetchText);
+    return runTicks(w, p, 20);
+  }).then(function (r) {
+    assert.ok(r.settled);
+    assert.deepEqual(segUrls(r.out).map(function (u) { return u.replace(SEGB, ''); }), ['embed-700.mp4', 'embed-701.mp4', 'embed-702.mp4', 'embed-703.mp4']);
+    assert.equal(w.proc.stateOf('somechannel').serving, 'backup:embed');
+  });
+});
+
+test('fMP4 mid-session all-ad poll, no clean backup: silent hold (the newest segments the player has, nothing new, nothing blank)', function () {
+  var live = pl({ seq: 50, live: 300, from: 300, to: 303, prefix: 'native-', map: 'A' });
+  var allAd = pl({ seq: 54, live: 304, from: 304, to: 307, prefix: 'native-', map: 'A', ads: [304, 305, 306, 307] });
+  var w = holdWorld(allTypes(allAd), [allAd]);
+  var first;
+  return w.proc.onMedia(NATIVE_720, live).then(function (out) {
+    first = out;
+    assert.equal(out, live, 'untouched before the break');
+    return runTicks(w, w.proc.onMedia(NATIVE_720, allAd), 5);
+  }).then(function (r) {
+    assert.ok(r.settled, 'answered without waiting (player has segments)');
+    assert.equal(w.nativeFetches, 0, 'no extra fetch');
+    assert.notIncludes(r.out, 'ad-30', 'no ad segment listed');
+    var urls = segUrls(r.out);
+    assert.ok(urls.length > 0, 'never empty');
+    urls.forEach(function (u) { assert.ok(segUrls(first).indexOf(u) !== -1, 'only segments the player already has: ' + u); });
+    assert.includes(r.out, 'init-A.mp4', 'their own init segment');
+    assert.ok(tag(r.out, '#EXT-X-MEDIA-SEQUENCE') >= 50, 'numbering never goes back');
+    assert.equal(w.proc.stateOf('somechannel').serving, 'hold');
+    assert.ok(w.names().indexOf('ad-held') !== -1);
+    assert.equal(w.names().indexOf('ad-blanked'), -1);
+  });
+});
+
+test('MPEG-TS thin case is unchanged: blanked at once, no hold', function () {
+  var w = holdWorld(allTypes(fixture('all-ads.m3u8')), [fixture('all-ads.m3u8')]);
+  return runTicks(w, w.proc.onMedia(NATIVE_720, fixture('all-ads.m3u8')), 0).then(function (r) {
+    assert.ok(r.settled, 'no hold for MPEG-TS');
+    assert.equal(w.nativeFetches, 0);
+    assert.ok(w.names().indexOf('ad-blanked') !== -1);
+    assert.equal(w.names().indexOf('ad-held'), -1);
   });
 });

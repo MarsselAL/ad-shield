@@ -484,7 +484,7 @@
       function endBreak(c) {
         emit('ad-end', {
           channel: c.id, midroll: c.midroll,
-          outcome: c.flags.backup ? 'backup' : (c.flags.stripped ? 'stripped' : (c.flags.blanked ? 'blanked' : 'none'))
+          outcome: c.flags.backup ? 'backup' : (c.flags.stripped ? 'stripped' : (c.flags.blanked ? 'blanked' : (c.flags.held ? 'held' : 'none')))
         });
         c.inBreak = false;
         c.flags = {};
@@ -504,21 +504,21 @@
           var info = media.get(url);
           var ads = M.hasAds(text, cfg);
           if (!info) {
-            if (!ads) return Promise.resolve(text);
+            if (!ads) return Promise.resolve(withoutAdSlots(null, text));
             var r0 = M.stripAds(text, cfg);
             if (r0.kept > 0 || r0.removed === 0) {
               rememberAdSegments(r0.removedUrls, text);
-              return Promise.resolve(r0.kept > 0 ? r0.text : text);
+              return Promise.resolve(withoutAdSlots(null, r0.kept > 0 ? r0.text : text));
             }
             // Nothing would be left: every segment listed, the ads answered blank.
             var b0 = M.blankAds(text, cfg);
             rememberAdSegments(b0.removedUrls, text);
-            return Promise.resolve(b0.text);
+            return Promise.resolve(withoutAdSlots(null, b0.text));
           }
           c = channels.get(info.key);
           if (!c) return Promise.resolve(text);
           var ch = c;
-          var planP = plan(ch, info, text, ads).then(null, function (e) {
+          var planP = plan(ch, info, url, text, ads).then(null, function (e) {
             log.warn('backup search failed, stripping', e && e.message);
             if (!ads) return { kind: 'native' };
             var st = M.stripAds(text, cfg);
@@ -528,7 +528,7 @@
           // one, and state changes (switch events, numbering) happen in that order too.
           var prev = ch.tail || Promise.resolve();
           var out = Promise.all([prev, planP]).then(function (r) {
-            return finalize(ch, url, text, r[1]);
+            return withoutAdSlots(ch, finalize(ch, url, text, r[1]));
           }).then(null, function (e) {
             log.warn('media finalize failed, passing through', e && e.message);
             emit('failure', { channel: ch.id, where: 'media', message: String(e && e.message) });
@@ -543,8 +543,71 @@
         }
       }
 
+      /**
+       * Client-side ad slot markers (m3u8.removeClientAdMarkers; twitch-maf-ad) removed from what
+       * the player gets, so it never starts the separate ad video that shrinks the stream into a
+       * corner. With settings.blockClientAds (default on). c: channel state or null.
+       */
+      function withoutAdSlots(c, text) {
+        if (settings().blockClientAds === false || typeof text !== 'string') return text;
+        var r = M.removeClientAdMarkers(text, cfg);
+        if (r.removed && c && !c.slotNoted) {
+          c.slotNoted = true;
+          log.debug('client-side ad slot markers removed for', c.id);
+        }
+        return r.text;
+      }
+
+      /** The player already has segments of this playlist (served untouched or rewritten). */
+      function knowsSegments(url) {
+        var v = views.get(url);
+        return !!v && (v.win.length > 0 || !!v.passthrough);
+      }
+
+      /**
+       * fMP4, all-ad poll, no clean backup (cfg.fmp4Hold, docs/ARCHITECTURE.md "Silent hold").
+       * A player that already has segments: 'hold' (the newest ones it has, listed again).
+       * A fresh player: this poll is held while the native playlist is fetched again every
+       * pollMs and the backups are asked again; the first of a clean native playlist, a native
+       * one with enough live segments to strip, or a clean backup is served. After maxMs: the
+       * latest native playlist blanked (m3u8.blankAds keeps the ad's real init segment).
+       */
+      function fmp4Hold(c, info, url, text, stripped) {
+        if (knowsSegments(url)) return Promise.resolve({ kind: 'hold', stripped: stripped });
+        var hc = cfg.fmp4Hold || {};
+        var every = hc.pollMs > 0 ? hc.pollMs : 2000;
+        var start = now();
+        var latest = text;
+        function blanked() { return { kind: 'blanked', text: latest }; }
+        if (!setT || !(hc.maxMs > 0)) return Promise.resolve(blanked());
+        if (!c.flags.held) {
+          c.flags.held = true;
+          emit('ad-held', { channel: c.id, midroll: c.midroll, fresh: true });
+        }
+        function round() {
+          return new Promise(function (resolve) { setT(resolve, every); }).then(function () {
+            return deps.fetchText(url).then(null, function () { return null; });
+          }).then(function (res) {
+            if (res && res.status === 200 && res.text) {
+              latest = res.text;
+              if (!M.hasAds(latest, cfg)) return { kind: 'native', text: latest };
+              var st = M.stripAds(latest, cfg);
+              if (st.kept >= cfg.sequencer.minSegments) {
+                rememberAdSegments(st.removedUrls, latest);
+                return { kind: 'stripped', stripped: st, text: latest };
+              }
+            }
+            return search(c, info.variant).then(function (b) {
+              if (b) return { kind: 'backup', b: b };
+              return now() - start + every > hc.maxMs ? blanked() : round();
+            });
+          });
+        }
+        return round();
+      }
+
       /** Decide what to serve (may wait for the backup search, bounded by the poll deadline). */
-      function plan(c, info, text, ads) {
+      function plan(c, info, url, text, ads) {
         if (!ads) {
           c.cleanStreak = (c.cleanStreak || 0) + 1;
           if (isBackup(c.serving) && c.cleanStreak < cfg.nativeSwitchBackPolls && canSwap(c)) {
@@ -576,7 +639,10 @@
         if (!canSwap(c)) return Promise.resolve(fallback);
         var found = search(c, info.variant);
         return (thin ? found : withDeadline(found)).then(function (b) {
-          return b ? { kind: 'backup', b: b } : fallback;
+          if (b) return { kind: 'backup', b: b };
+          // fMP4: blank answers are no stand-in for fMP4 media: hold the player silently instead.
+          if (thin && M.isFmp4(text)) return fmp4Hold(c, info, url, text, stripped);
+          return fallback;
         });
       }
 
@@ -601,7 +667,10 @@
       /** Apply a plan (in request order) and build the answer. */
       function finalize(c, url, original, pl) {
         c.served = true;
+        // pl.text: a newer native playlist fetched during an fMP4 hold replaces the polled one.
+        if (pl.text) original = pl.text;
         if (pl.kind === 'blanked') return sequenced(c, url, original, serveBlanked(c, original), 'native');
+        if (pl.kind === 'hold') return sequenced(c, url, original, serveHold(c, pl.stripped), 'native');
         if (pl.kind === 'native') {
           if (c.inBreak) endBreak(c);
           setServing(c, 'native');
@@ -636,7 +705,8 @@
           rememberAdSegments(bl.removedUrls, original);
           if (!c.flags.blanked) {
             c.flags.blanked = true;
-            emit('ad-blanked', { channel: c.id, midroll: c.midroll, blanked: bl.blanked });
+            // After an fMP4 hold (ad-held already counted this break) the event is not repeated.
+            if (!c.flags.held) emit('ad-blanked', { channel: c.id, midroll: c.midroll, blanked: bl.blanked });
           }
           setServing(c, 'blanked');
           return bl.text;
@@ -644,6 +714,22 @@
           emit('failure', { channel: c.id, where: 'blank', message: String(e && e.message) });
           return original;
         }
+      }
+
+      /**
+       * fMP4 silent hold for a player that has segments: the stripped native playlist (no ad
+       * segment, usually none at all), which resequence turns into the newest segments the
+       * player already has, under their numbers: nothing new to decode, the player plays out its
+       * buffer and waits. Never blank fMP4 media (cfg.fmp4Hold).
+       */
+      function serveHold(c, stripped) {
+        rememberAdSegments(stripped.removedUrls, '#EXT-X-MAP:');
+        if (!c.flags.held) {
+          c.flags.held = true;
+          emit('ad-held', { channel: c.id, midroll: c.midroll, fresh: false });
+        }
+        setServing(c, 'hold');
+        return stripped.text;
       }
 
       function serveStripped(c, original, stripped) {
