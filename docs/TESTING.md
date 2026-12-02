@@ -62,6 +62,36 @@ FAILED, NOT REPRODUCED (the situation did not happen, so nothing is proven), NOT
 Fixtures in `tests/fixtures/` are **synthetic**, modelled on `docs/research-technique.md` and
 `docs/research-github.md`; they are not captures of real Twitch traffic.
 
+## YouTube start time benchmark
+
+`python3 -I tools/startup_bench.py --runs 20` (network: **youtube.com**, about 15-20 s per run;
+3 videos x 2 arms x 20 runs is roughly 35-40 min). Options: `--video ID` (repeatable), `--warm`,
+`--mode headed`, `--cap 30`, `--report-only results/<dir>` (rewrite report.md from runs.json).
+
+What it measures, per run: milliseconds from sending the navigation to the watch page until the
+main `<video>` in `#movie_player` fires its first `playing` event with no ad showing
+(`#movie_player` not `.ad-showing`); also the first `playing` of anything (ad or video), the
+first frames of the video (`currentTime > 0.2 s`), whether an ad showed and for how long. Runs
+alternate with the extension on and off (on, off, on, off), one fresh Chrome profile per run;
+a run that has not started the video within 30 s is a timeout, counted at 30 s and listed, never
+dropped. `results/<timestamp>-startup/` gets runs.json, runs.csv and report.md: per arm n,
+timeouts, median, p25 / p75 / p90, mean, and the difference of medians (with minus without)
+with a seeded, per-video stratified bootstrap 95% interval, plus the plain-words headline.
+The statistics are unit-tested in `tests/test_startup_bench.py` (part of `tests/run.sh`).
+
+Caveats:
+- Signed out and (by default) headless. YouTube may serve a fresh signed-out profile a different
+  number of ads, and the reported SABR start delay is said to be account-based; a signed-in
+  profile is not measured.
+- Cold cache by default: the consent answer ("Reject all", in a first Chrome session) is kept in
+  the cookies, then Chrome restarts and the HTTP cache and youtube.com site data are cleared, so
+  every run downloads YouTube's player code. `--warm` measures a second load instead.
+- The harness never presses Skip: without the extension an ad counts at its full length. "Time
+  until anything plays" leaves the ad length out.
+- One machine, one home network, not throttled or controlled; the TCP connect time to
+  youtube.com is recorded before and after. Alternating the arms spreads drift over both.
+- Results of the 2026-12 run: `docs/benchmarks/2026-12-startup.md`.
+
 ## Notes for the live run
 
 
