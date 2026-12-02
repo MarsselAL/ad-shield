@@ -21,22 +21,33 @@
  * master switch) with the "Ad Blocking On/Off/Paused" line, the page counts, the "This website"
  * card (its chevron opens the per-site switch #site-on), quick actions ("Hide an element" and
  * "Allowlist site" / "Remove from allowlist", which flips the same allowlist entry as #site-on).
+ * The site card's panel also holds "Pause on this site: 1 hour" (allowlist entry with an end,
+ * src/shared/sitemodes.js; the background takes it off again), "Site shows an adblock wall"
+ * (network blocking off there, hiding stays) and a link to the options page's "What was blocked"
+ * log for this tab (options.html#log=<tabId>). "Zap" opens the picker in zap mode (click to remove
+ * elements until reload, nothing saved).
  */
 (function () {
   'use strict';
   var ns = globalThis.__TAS__;
   var S = ns.settings;
   var B = ns.blocking;
+  var SM = ns.siteModes;
   var Stats = ns.stats;
   var $ = function (id) { return document.getElementById(id); };
   var activeTab = null;
   var settings = S.defaults();
   var blocking = B.defaults();
+  var modes = SM.normalize(null);
   var lastCounts = 0;
   var countTimer = null;
 
   function fmtTime(ts) {
     try { return new Date(ts).toLocaleTimeString(); } catch (e) { return ''; }
+  }
+
+  function fmtClock(ts) {
+    try { return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
   }
 
   function tabUrl() { return activeTab && activeTab.url ? String(activeTab.url) : ''; }
@@ -49,6 +60,19 @@
     $('site-on').checked = site.on;
     $('site-on').disabled = !site.web || !settings.enabled;
     $('pick').hidden = !(site.web && site.on && settings.enabled);
+    $('zap').hidden = !site.web;
+    // Pause for an hour / resume, adblock-wall mode
+    var until = site.web ? SM.pausedUntil(site.hostname, modes, Date.now()) : 0;
+    var light = site.web && SM.isLight(site.hostname, modes);
+    $('pause-row').hidden = !site.web || !settings.enabled || (!site.on && !until);
+    $('pause-text').textContent = until ? 'Paused until ' + fmtClock(until) : 'Pause on this site';
+    $('pause').textContent = until ? 'Resume' : '1 hour';
+    $('pause').title = until ? 'Turn blocking back on for this site now' : 'Turn blocking off on this site for one hour';
+    $('site-light').checked = light;
+    $('site-light').disabled = !site.web || !settings.enabled || !site.on;
+    $('open-log').hidden = !site.web || !activeTab || typeof activeTab.id !== 'number';
+    if (until && settings.enabled) $('site-detail').textContent = 'Blocking is paused until ' + fmtClock(until) + '.';
+    else if (light && site.on && settings.enabled) $('site-detail').textContent = 'Adblock-wall mode: requests allowed, ads still hidden.';
     // Status line and quick actions
     var word = !settings.enabled ? 'Off' : (site.web && !site.on ? 'Paused' : 'On');
     $('state-word').textContent = word;
@@ -172,9 +196,10 @@
   }
 
   function readSettings() {
-    return chrome.storage.local.get([S.STORAGE_KEY, B.STORAGE_KEY]).then(function (r) {
+    return chrome.storage.local.get([S.STORAGE_KEY, B.STORAGE_KEY, SM.STORAGE_KEY]).then(function (r) {
       settings = S.normalize(r[S.STORAGE_KEY]);
       blocking = B.normalize(r[B.STORAGE_KEY]);
+      modes = SM.normalize(r[SM.STORAGE_KEY]);
       $('enabled').checked = settings.enabled;
       renderSite();
     });
@@ -188,14 +213,42 @@
     chrome.storage.local.set(o);
   });
 
-  /** Blocking on (true) or off (false) for the current site: edits the allowlist. */
+  /** Blocking on (true) or off for good (false) for the current site: edits the allowlist and
+   * drops any timed pause (switching by hand ends it either way). */
   function setSiteBlocking(on) {
     var host = B.popupSite({ url: tabUrl() }).hostname;
     var next = Object.assign({}, blocking, { allowlist: B.setSiteAllowed(blocking.allowlist, host, !on) });
     var o = {};
     o[B.STORAGE_KEY] = next;
+    o[SM.STORAGE_KEY] = SM.clearPause(modes, host);
     chrome.storage.local.set(o).then(function () { $('site-reload').hidden = false; });
   }
+
+  $('pause').addEventListener('click', function () {
+    var host = B.popupSite({ url: tabUrl() }).hostname;
+    if (!host) return;
+    if (SM.pausedUntil(host, modes, Date.now())) { setSiteBlocking(true); return; }
+    var p = SM.pause(blocking.allowlist, modes, host, SM.PAUSE_MS, Date.now());
+    if (!p) return;
+    var o = {};
+    o[B.STORAGE_KEY] = Object.assign({}, blocking, { allowlist: p.allowlist });
+    o[SM.STORAGE_KEY] = p.modes;
+    chrome.storage.local.set(o).then(function () { $('site-reload').hidden = false; });
+  });
+
+  $('site-light').addEventListener('change', function (e) {
+    var host = B.popupSite({ url: tabUrl() }).hostname;
+    if (!host) return;
+    var o = {};
+    o[SM.STORAGE_KEY] = SM.setLight(modes, host, e.target.checked);
+    chrome.storage.local.set(o).then(function () { $('site-reload').hidden = false; });
+  });
+
+  $('open-log').addEventListener('click', function () {
+    if (!activeTab || typeof activeTab.id !== 'number') return;
+    chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#log=' + activeTab.id) })
+      .then(function () { window.close(); }, function () {});
+  });
 
   $('site-on').addEventListener('change', function (e) { setSiteBlocking(e.target.checked); });
 
@@ -217,16 +270,27 @@
   $('reload').addEventListener('click', reloadTab);
   $('site-reload').addEventListener('click', reloadTab);
 
-  $('pick').addEventListener('click', function () {
+  /** Element picker (mode 'pick') or zapper ('zap', nothing saved) in the tab's top frame. */
+  function startPicker(mode) {
     if (!activeTab || typeof activeTab.id !== 'number') return;
+    var target = { tabId: activeTab.id, frameIds: [0] };
+    // The mode goes into the picker's own isolated world (the page cannot see or set it).
     chrome.scripting.executeScript({
-      target: { tabId: activeTab.id, frameIds: [0] },
-      files: ['src/shared/selector.js', 'src/content/picker.js']
+      target: target,
+      func: function (m) { globalThis.__as_picker_mode__ = m; },
+      args: [mode === 'zap' ? 'zap' : 'pick']
+    }).then(function () {
+      return chrome.scripting.executeScript({
+        target: target,
+        files: ['src/shared/selector.js', 'src/shared/pickerguard.js', 'src/content/picker.js']
+      });
     }).then(function () { window.close(); }, function (e) {
       $('pick-error').hidden = false;
       $('pick-error').textContent = 'Cannot open the picker on this page' + (e && e.message ? ' (' + e.message + ')' : '') + '.';
     });
-  });
+  }
+  $('pick').addEventListener('click', function () { startPicker('pick'); });
+  $('zap').addEventListener('click', function () { startPicker('zap'); });
 
   $('open-options').addEventListener('click', function (e) {
     e.preventDefault();
@@ -401,7 +465,7 @@
   }).catch(function () { renderSite(); });
 
   chrome.storage.onChanged.addListener(function (changes, area) {
-    if (area === 'local' && (changes[S.STORAGE_KEY] || changes[B.STORAGE_KEY])) readSettings().then(refreshTwitch);
+    if (area === 'local' && (changes[S.STORAGE_KEY] || changes[B.STORAGE_KEY] || changes[SM.STORAGE_KEY])) readSettings().then(refreshTwitch);
     if (area === 'session') {
       refreshTwitch();
       if (activeTab && changes['page:' + activeTab.id]) refreshCounts();

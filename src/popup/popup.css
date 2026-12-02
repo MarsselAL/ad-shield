@@ -252,6 +252,13 @@ header { padding: 0 2px; }
 .site-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .site-panel { padding: 6px 10px 8px 12px; border-top: 1px solid var(--border); font-size: 12px; animation: rise 320ms var(--spring) both; }
 .site-panel[hidden] { display: none; }
+.site-panel .row + .row, .site-panel .row + .log-link { margin-top: 6px; }
+.row-text { display: flex; flex-direction: column; min-width: 0; }
+.row-text .hint { font-size: 10.5px; line-height: 1.3; }
+.site-panel button.mini { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+.log-link { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; }
+.log-link .ico { width: 13px; height: 13px; }
+.site-panel .row[hidden], .log-link[hidden] { display: none; }
 #site-reload { display: block; width: calc(100% - 20px); margin: 0 10px 8px; padding: 5px 10px; border-radius: 999px; font-size: 12px; animation: rise 320ms var(--spring) both; }
 #site-reload[hidden] { display: none; }
 #pick-error { color: var(--bad); margin: 0 12px 8px; animation: rise var(--dur-slow) var(--ease) both; }
@@ -292,6 +299,8 @@ header { padding: 0 2px; }
 .pill .ico { width: 15px; height: 15px; }
 .pill[hidden] { display: none; }
 .pill span { overflow: hidden; text-overflow: ellipsis; }
+#pick, #zap { flex: 0 0 auto; padding: 6px 12px; }
+#allow-toggle { flex: 1 1 auto; }
 .pill:hover { background-color: #fff; transform: translateY(-2px); box-shadow: var(--card-shadow-hover), var(--gloss); }
 .pill:active { transform: scale(0.96); transition-duration: 90ms; }
 .pill-accent {

@@ -136,6 +136,14 @@ code { font: 12px var(--mono); padding: 1px 6px; border-radius: 6px; color: #8f1
 }
 .lists td.bad { color: var(--bad); }
 #lists-last { font-size: 12px; margin: 2px 0 10px; }
+/* "What was blocked" log */
+.log-wrap { max-height: 420px; overflow: auto; }
+.log { table-layout: auto; }
+.log td { overflow-wrap: anywhere; }
+.log td:first-child { white-space: nowrap; color: var(--muted); }
+.log td.act { white-space: nowrap; font-weight: 600; }
+.log td.act.blocked { color: var(--accent-text); }
+#log-rows:empty::after { content: "Nothing to show yet."; display: block; padding: 8px 0; color: var(--muted); }
 
 /* Line icon at the start of a row: a small white glass disc */
 .opt-ico {

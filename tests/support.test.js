@@ -7,7 +7,7 @@
  * written in this file: every expected value is read from donate.js or docs/donate.txt.
  */
 loadSrc('src/config.js', 'src/shared/settings.js', 'src/shared/blocking.js', 'src/shared/stats.js',
-  'src/shared/userfilters.js', 'src/shared/lists.js', 'src/shared/donate.js', 'src/shared/supportprompt.js');
+  'src/shared/userfilters.js', 'src/shared/sitemodes.js', 'src/shared/requestlog.js', 'src/shared/lists.js', 'src/shared/donate.js', 'src/shared/supportprompt.js');
 
 var REAL_DONATE = __TAS__.donate;
 

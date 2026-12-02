@@ -18,6 +18,9 @@
  *    / autoconsent opt-outs per page;
  *  - saves a selector from the element picker (src/content/picker.js, message as-picker-save)
  *    and applies it to the tab at once;
+ *  - per-site modes from the popup (chrome.storage.local "siteModes", src/shared/sitemodes.js):
+ *    the adblock-wall sites' allowAllRequests rule (id 2, next to the allowlist rule, same atomic
+ *    update), and the end of "Pause 1 hour" (alarm "as-unpause": the site leaves the allowlist);
  *  - answers the autoconsent content script's messages (init / eval / autoconsentDone ...),
  *    following the protocol documented in autoconsent's docs/api.md.
  * It makes no network requests itself (updater.js downloads the lists); site cosmetic data comes
@@ -33,10 +36,11 @@
   var S = ns.settings;
   var B = ns.blocking;
   var U = ns.userFilters;
+  var SM = ns.siteModes;
   var L = ns.lists;
   var lib = self.module && self.module.exports;
   var AC = lib && lib.evalSnippets && typeof lib.filterCompactRules === 'function' ? lib : null;
-  var state = { settings: S.defaults(), blocking: B.defaults() };
+  var state = { settings: S.defaults(), blocking: B.defaults(), siteModes: SM.normalize(null) };
   var log = ns.createLogger('general', function () { return !!state.settings.debug; });
   var SIG_KEY = 'contentScriptPlan';
   var PAGE_PREFIX = 'page:';
@@ -145,8 +149,8 @@
   }
 
   function readState() {
-    return chrome.storage.local.get([S.STORAGE_KEY, B.STORAGE_KEY]).then(function (r) {
-      state = { settings: S.normalize(r[S.STORAGE_KEY]), blocking: B.normalize(r[B.STORAGE_KEY]) };
+    return chrome.storage.local.get([S.STORAGE_KEY, B.STORAGE_KEY, SM.STORAGE_KEY]).then(function (r) {
+      state = { settings: S.normalize(r[S.STORAGE_KEY]), blocking: B.normalize(r[B.STORAGE_KEY]), siteModes: SM.normalize(r[SM.STORAGE_KEY]) };
       return state;
     });
   }
@@ -209,8 +213,9 @@
         keep[f] = before[f] && want[f] && !(replace && replace[f]);
       });
       var pre = B.rulesetPlan(ids, on, b, keep);
-      var allowRules = B.allowlistRules(on, b.allowlist);
-      var remove = [B.ALLOWLIST_RULE_ID], add = allowRules.slice();
+      var allowRules = B.allowlistRules(on, b.allowlist).concat(SM.lightRules(on, st.siteModes));
+      var allowIds = [B.ALLOWLIST_RULE_ID, SM.LIGHT_RULE_ID];
+      var remove = allowIds.slice(), add = allowRules.slice();
       var counts = B.dynamicCounts(cur);
       B.DYNAMIC_FEATURES.forEach(function (f) {
         var need = want[f] ? stored[f].length : 0;
@@ -225,7 +230,7 @@
       }, function (e) {
         var msg = (e && e.message) || String(e);
         log.error('updateDynamicRules failed', msg);
-        return chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [B.ALLOWLIST_RULE_ID], addRules: allowRules })
+        return chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: allowIds, addRules: allowRules })
           .catch(function (e2) { log.error('allowlist rule failed', e2 && e2.message); })
           .then(function () { return { ok: false, error: msg }; });
       }).then(function (res) {
@@ -328,7 +333,34 @@
         } catch (e) { /* older Chrome */ }
         return Promise.all([readListRules().then(function (stored) { return syncDnr(st, stored, null); }), syncScripts(st)]);
       });
+    }).then(function (res) { scheduleUnpause(); return res; });
+  }
+
+  // ---------------------------------------------------------------- pause for a while
+  /** Ends the pauses that are over (their sites leave the allowlist), then re-arms the alarm. */
+  function expirePauses() {
+    return enqueue(function () {
+      return chrome.storage.local.get([B.STORAGE_KEY, SM.STORAGE_KEY]).then(function (r) {
+        var b = B.normalize(r[B.STORAGE_KEY]);
+        var res = SM.expire(b.allowlist, r[SM.STORAGE_KEY], Date.now());
+        if (!res.changed) return null;
+        var o = {};
+        o[B.STORAGE_KEY] = Object.assign({}, b, { allowlist: res.allowlist });
+        o[SM.STORAGE_KEY] = res.modes;
+        log.debug('pause over for', Object.keys(SM.normalize(r[SM.STORAGE_KEY]).pause).join(', '));
+        return chrome.storage.local.set(o); // storage.onChanged -> apply()
+      });
     });
+  }
+
+  function scheduleUnpause() {
+    if (!chrome.alarms) return Promise.resolve();
+    return chrome.storage.local.get(SM.STORAGE_KEY).then(function (r) {
+      var t = SM.nextExpiry(r[SM.STORAGE_KEY]);
+      if (!t) return chrome.alarms.clear(SM.ALARM);
+      if (t <= Date.now()) return expirePauses();
+      return chrome.alarms.create(SM.ALARM, { when: t });
+    }).catch(function (e) { log.warn('pause alarm failed', e && e.message); });
   }
 
   // ---------------------------------------------------------------- per-page state
@@ -551,13 +583,18 @@
   chrome.runtime.onStartup.addListener(function () { apply(); });
   chrome.storage.onChanged.addListener(function (changes, area) {
     if (area === 'local' && changes[L.SITE_KEY]) siteCache = {};
-    if (area === 'local' && (changes[S.STORAGE_KEY] || changes[B.STORAGE_KEY])) apply();
+    if (area === 'local' && (changes[S.STORAGE_KEY] || changes[B.STORAGE_KEY] || changes[SM.STORAGE_KEY])) apply();
     // New or removed "My filters" hosts change where the page script must run.
     else if (area === 'local' && changes[U.STORAGE_KEY]) enqueue(function () { return readState().then(syncScripts); });
   });
   chrome.tabs.onRemoved.addListener(function (tabId) {
     enqueue(function () { return chrome.storage.session.remove(pageKey(tabId)); });
   });
+  if (chrome.alarms) {
+    chrome.alarms.onAlarm.addListener(function (alarm) {
+      if (alarm && alarm.name === SM.ALARM) expirePauses().then(scheduleUnpause);
+    });
+  }
 
   apply();
   ns.general = { apply: apply, installLists: installLists, resetLists: resetLists, refreshSiteHosts: refreshSiteHosts };

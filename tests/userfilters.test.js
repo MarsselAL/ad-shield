@@ -33,8 +33,8 @@ test('step builds id, tag.class and nth-of-type steps', function () {
 });
 
 test('selectorError: accepts normal selectors, rejects anything that escapes the CSS rule', function () {
-  ['#ad', '.a.b > div:nth-of-type(2)', 'div[style="width:300px;height:250px"]', 'a[href*="{x}"]',
-    'div:has(> .sponsored)', 'span.a, span.b', '#\\31 23'].forEach(function (s) {
+  ['#ad', '.a.b > div:nth-of-type(2)', 'div[style*="width:300px"]', 'a[href^="mailto:"]', 'a[href*="@"]',
+    'div:has(> .sponsored)', 'span.a, span.b', '#\\31 23', "a[title='x']", 'div.url-box', '.import'].forEach(function (s) {
     assert.equal(U.selectorError(s), null, s);
   });
   [['', 'empty'], ['div{color:red}', '{'], ['div;x', ';'], ['a /* c */', 'comments'], ['@import x', 'at-rules'],
@@ -46,6 +46,28 @@ test('selectorError: accepts normal selectors, rejects anything that escapes the
     assert.includes(e, c[1]);
   });
   assert.equal(U.selectorError(null), 'not text');
+});
+
+test('selectorError (security, uBO 1.77.0 picker fix): no braces, semicolons, url(), @import or < anywhere', function () {
+  // Braces / semicolons are rejected even inside quotes or escaped: the selector ends up inside
+  // "selector{display:none!important}" and must never be able to open or close a block.
+  [['a[href*="{x}"]', '{'], ["a[title='}']", '{'], ['div[style="a;b"]', ';'], ['div\\{', '{'],
+    ['div\\7b color:red', '{'], ['div\\7D', '{'], ['div\\3b', ';'],
+    ['a[href=x]:not(url(https://evil.example/x))', 'url('], ['div URL(x)', 'url('], ['div \\75 rl(x)', 'url('],
+    ['div @import "x"', '@import'], ['div @IMPORT "x"', '@import'], ['@media all', 'at-rule'],
+    ['div</style><script>', '<'], ['a[x="<"]', '<'], ['div:after(expression(alert(1)))', 'expression('],
+    ['div image-set("x" 1x)', 'url('], ['a"', 'unclosed'], ["a[x='y]", 'unclosed'], ['a[x="y\\"]', 'unclosed'],
+    ['a\u2028b', 'control'], ['a\u0000b', 'control']].forEach(function (c) {
+    var e = U.selectorError(c[0]);
+    assert.ok(e, 'rejects ' + c[0]);
+    assert.includes(e, c[1], c[0]);
+  });
+});
+
+test('normalize / cssFor drop stored selectors that the stricter check now rejects', function () {
+  var stored = { 'a.com': ['.ok', 'a[href*="{x}"]', 'div url(x)', '.fine'] };
+  assert.deepEqual(U.normalize(stored), { 'a.com': ['.ok', '.fine'] });
+  assert.equal(U.cssFor('a.com', stored), '.ok{display:none!important}\n.fine{display:none!important}');
 });
 
 test('normalize: drops bad hosts / selectors / duplicates, keeps order, never throws', function () {

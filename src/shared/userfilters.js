@@ -27,15 +27,41 @@
    * or null. It cannot prove a selector valid (the picker and the options page also run
    * querySelectorAll); it rejects anything that could escape the "selector{display:none}" rule
    * we build: braces, comments, at-rules, control characters, unbalanced brackets or quotes.
+   * Security (cf. uBlock Origin 1.77.0's picker fix): { } ; < @import url( image-set( ...
+   * expression( are refused anywhere, inside quotes and in escaped form ("\7b ") included, so a
+   * selector can never open or close a block, load a resource, or end a <style> element.
    */
+  function unescapeCss(s) {
+    return s.replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?|\\([\s\S])/g, function (m, hex, ch) {
+      if (!hex) return ch;
+      var cp = parseInt(hex, 16);
+      if (!cp || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return '�';
+      return String.fromCodePoint(cp);
+    });
+  }
+
+  var FORBIDDEN = [
+    [/[{}]/, 'must not contain { or }'],
+    [/;/, 'must not contain ;'],
+    [/</, 'must not contain <'],
+    [/@import/i, 'must not contain @import'],
+    [/(^|[^A-Za-z0-9_-])(url|image-set|image|cross-fade|element|src)\s*\(/i, 'must not contain url( or other resource functions'],
+    [/expression\s*\(/i, 'must not contain expression('],
+    [/\/\*|\*\//, 'must not contain comments']
+  ];
+  var CONTROL_RE = /[\x00-\x1f\x7f\u2028\u2029]/;
+
   function selectorError(sel) {
     if (typeof sel !== 'string') return 'not text';
     var s = sel.trim();
     if (!s) return 'empty selector';
     if (s.length > MAX_LENGTH) return 'longer than ' + MAX_LENGTH + ' characters';
-    if (/[\x00-\x1f\x7f]/.test(s)) return 'contains control characters';
-    if (s.indexOf('/*') !== -1 || s.indexOf('*/') !== -1) return 'must not contain comments';
+    var plain = unescapeCss(s);
+    if (CONTROL_RE.test(s) || CONTROL_RE.test(plain)) return 'contains control characters';
     if (s.charAt(0) === '@') return 'at-rules are not selectors';
+    for (var f = 0; f < FORBIDDEN.length; f++) {
+      if (FORBIDDEN[f][0].test(s) || FORBIDDEN[f][0].test(plain)) return FORBIDDEN[f][1];
+    }
     if (/^[>+~,]/.test(s) || /[>+~,]$/.test(s)) return 'starts or ends with a combinator or comma';
     if (/\\$/.test(s)) return 'ends with a backslash';
     var stack = [], quote = null;
@@ -44,7 +70,6 @@
       if (c === '\\') { i++; continue; }
       if (quote) { if (c === quote) quote = null; continue; }
       if (c === '"' || c === "'") { quote = c; continue; }
-      if (c === '{' || c === '}' || c === ';') return 'must not contain { } or ; outside quotes';
       if (c === '[' || c === '(') stack.push(c);
       else if (c === ']' || c === ')') {
         var open = stack.pop();

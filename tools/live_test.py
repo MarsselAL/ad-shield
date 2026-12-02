@@ -651,7 +651,7 @@ PICKER_INJECT_JS = """
   const tabs = await chrome.tabs.query({ url: %s });
   if (!tabs.length) return 'no tab';
   await chrome.scripting.executeScript({ target: { tabId: tabs[0].id, frameIds: [0] },
-                                         files: ['src/shared/selector.js', 'src/content/picker.js'] });
+                                         files: ['src/shared/selector.js', 'src/shared/pickerguard.js', 'src/content/picker.js'] });
   return tabs[0].id;
 })()
 """

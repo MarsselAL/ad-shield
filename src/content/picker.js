@@ -1,7 +1,10 @@
 /*
- * Element picker ("Hide an element on this page" in the popup). Injected on demand only, with
- * src/shared/selector.js before it: chrome.scripting.executeScript, ISOLATED world, top frame.
- * Nothing of it runs on pages where the user did not click the button.
+ * Element picker ("Hide an element on this page" in the popup) and zapper ("Zap elements": click
+ * to remove elements until the page is reloaded, nothing saved). Injected on demand only, with
+ * src/shared/selector.js and src/shared/pickerguard.js before it: chrome.scripting.executeScript,
+ * ISOLATED world, top frame. Nothing of it runs on pages where the user did not click the button.
+ * The popup sets globalThis.__as_picker_mode__ = 'zap' (same isolated world, a func injected just
+ * before) for the zapper; the page cannot read or set it.
  *
  * UI: one <as-picker> element on <html>, fixed, full-viewport, max z-index, pointer-events none,
  * styled inline with !important (page CSS cannot hide or restyle it), with a CLOSED shadow root
@@ -16,14 +19,27 @@
  *    it in "My filters" for this site and inserts the CSS into the tab. "Cancel" / Esc quits and
  *    restores everything the preview hid.
  * Running it again while it is open restarts it.
+ *
+ * Security (src/shared/pickerguard.js; cf. uBO 1.77.0's picker XSS / clickjacking fix):
+ *  - only trusted events (real user input) pick, move the highlight, zap or save; a page that
+ *    dispatches a synthetic click or Enter keydown gets nothing;
+ *  - "Hide" and Enter work only while an IntersectionObserver with trackVisibility says the panel
+ *    is fully visible and unaltered (nothing over it, no opacity / filter / transform), and once
+ *    the panel has been unchanged for pickerGuard.SETTLE_MS;
+ *  - the selector goes to the background via chrome.runtime.sendMessage only (never postMessage),
+ *    where it gets src/shared/userfilters.js's strict check; the site comes from the sender's tab;
+ *  - all text is set with textContent; nothing from the page is ever parsed as HTML.
  */
 (function (root) {
   'use strict';
   if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.id) return;
   var doc = root.document;
   var Sel = root.__TAS__ && root.__TAS__.selector;
-  if (!doc || !doc.documentElement || !Sel) return;
+  var G = root.__TAS__ && root.__TAS__.pickerGuard;
+  if (!doc || !doc.documentElement || !Sel || !G) return;
   if (root.__as_picker__) root.__as_picker__.quit();
+  var zap = root.__as_picker_mode__ === 'zap';
+  try { delete root.__as_picker_mode__; } catch (e) { root.__as_picker_mode__ = undefined; }
 
   var Z = '2147483647';
   var host = doc.createElement('as-picker');
@@ -42,11 +58,15 @@
   var box = el('div', 'position:fixed;display:none;pointer-events:none;box-sizing:border-box;' +
     'border:2px solid #e5242b;background:rgba(229,36,43,.14);border-radius:4px;');
   var panel = el('div', 'position:fixed;right:16px;bottom:16px;width:360px;max-width:calc(100vw - 32px);' +
-    'box-sizing:border-box;padding:14px;border-radius:16px;background:rgba(255,255,255,.82);color:#1c1c1e;' +
-    'pointer-events:auto;-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);' +
+    'box-sizing:border-box;padding:14px;border-radius:16px;background:rgba(255,255,255,.97);color:#1c1c1e;' +
+    // No backdrop-filter: Intersection Observer v2 counts it as an effect and would report the
+    // panel as never visible (the clickjacking guard), so the glass look is an opaque white.
+    'pointer-events:auto;' +
     'box-shadow:0 1px 2px rgba(0,0,0,.06),0 12px 36px rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.6);' + FONT);
-  var title = el('div', 'font-weight:600;margin:0 0 4px;', 'AdBrake: hide an element');
-  var hint = el('div', 'color:#636366;margin:0 0 8px;', 'Point at the element and click it. Esc cancels.');
+  var title = el('div', 'font-weight:600;margin:0 0 4px;', zap ? 'AdBrake: zap elements' : 'AdBrake: hide an element');
+  var hint = el('div', 'color:#636366;margin:0 0 8px;', zap
+    ? 'Click elements to remove them until you reload the page. Nothing is saved. Esc or Done ends.'
+    : 'Point at the element and click it. Esc cancels.');
   var input = el('input', 'display:block;width:100%;box-sizing:border-box;margin:0 0 6px;padding:5px 6px;' +
     'border:1px solid rgba(60,60,67,.24);border-radius:10px;background:rgba(255,255,255,.9);color:#1c1c1e;' +
     'font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;');
@@ -68,10 +88,15 @@
   var narrower = button('Narrower');
   var move = button('Move panel');
   var hide = button('Hide', true);
-  var cancel = button('Cancel');
+  var undo = button('Undo');
+  var cancel = button(zap ? 'Done' : 'Cancel');
+  wider.hidden = narrower.hidden = hide.hidden = zap;
+  undo.hidden = !zap;
+  if (zap) { wider.style.display = narrower.style.display = hide.style.display = 'none'; }
+  else undo.style.display = 'none';
   panel.appendChild(title);
   panel.appendChild(hint);
-  panel.appendChild(input);
+  if (!zap) panel.appendChild(input);
   panel.appendChild(info);
   panel.appendChild(row);
   shadow.appendChild(box);
@@ -84,6 +109,15 @@
   var hoverEl = null;
   var frame = 0;
   var busy = false;
+  var zapped = [];     // zap mode: [{ el, value, priority }], newest last
+  // Clickjacking guard state (src/shared/pickerguard.js).
+  var hasIOv2 = typeof root.IntersectionObserverEntry === 'function' &&
+    'isVisible' in root.IntersectionObserverEntry.prototype;
+  var visible = hasIOv2 ? false : null;
+  var visibleSince = null;
+  var changedAt = Date.now();
+  var observer = null;
+  var previewOk = false; // the selector is valid and matches something
 
   function setDisabled(b, off) {
     b.disabled = off;
@@ -112,6 +146,7 @@
   /** Validate the selector, hide its matches (preview), update the count and the buttons. */
   function preview(sel) {
     restorePreview();
+    changedAt = Date.now();
     selector = (sel || '').trim();
     var list = null, err = '';
     if (selector) {
@@ -134,7 +169,9 @@
     info.style.color = err ? '#b91c1c' : '#636366';
     info.textContent = err || (!selector ? 'Nothing picked yet.' : n === 0 ? 'Matches nothing on this page.'
       : 'Hides ' + n + (n === 1 ? ' element' : ' elements') + ' (preview).');
-    setDisabled(hide, busy || !!err || n === 0);
+    previewOk = !err && n > 0;
+    if (previewOk && visible === false && !busy) { info.style.color = '#b91c1c'; info.textContent = G.message('covered'); }
+    setDisabled(hide, busy || !previewOk || visible === false);
     setDisabled(wider, busy || !chain.length || level >= chain.length - 1);
     setDisabled(narrower, busy || level <= 0);
   }
@@ -156,8 +193,14 @@
     generate();
   }
 
-  function save() {
-    if (busy || hide.disabled) return;
+  function save(e) {
+    if (busy || zap || !selector) return;
+    var why = G.blockReason({ trusted: G.trusted(e), visible: visible, visibleSince: visibleSince, changedAt: changedAt, now: Date.now() });
+    if (why) {
+      if (G.message(why)) { info.style.color = '#b91c1c'; info.textContent = G.message(why); }
+      return;
+    }
+    if (hide.disabled) return;
     busy = true;
     preview(selector);
     info.style.color = '#636366';
@@ -187,6 +230,7 @@
   function ours(e) { return e.target === host; }
 
   function onMove(e) {
+    if (!G.trusted(e)) return;
     if (ours(e)) { hoverEl = null; box.style.display = 'none'; return; }
     hoverEl = e.target;
     if (!frame) {
@@ -198,20 +242,50 @@
     if (ours(e)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.type === 'click' && !busy) pick(e.target);
+    if (e.type !== 'click' || busy || !G.trusted(e)) return;
+    if (zap) zapOne(e.target); else pick(e.target);
+  }
+
+  /** Zap mode: hide the clicked element at once (inline style, until reload); Undo restores. */
+  function zapOne(target) {
+    if (!target || target.nodeType !== 1 || target === host || target === doc.body || target === doc.documentElement) return;
+    zapped.push({ el: target, value: target.style.getPropertyValue('display'), priority: target.style.getPropertyPriority('display') });
+    target.style.setProperty('display', 'none', 'important');
+    box.style.display = 'none';
+    zapInfo();
+  }
+
+  function unzap() {
+    var z = zapped.pop();
+    if (z) {
+      try { z.el.style.setProperty('display', z.value, z.priority); if (!z.value) z.el.style.removeProperty('display'); } catch (e) { /* gone */ }
+    }
+    zapInfo();
+  }
+
+  function zapInfo() {
+    var n = zapped.length;
+    info.style.color = '#636366';
+    info.textContent = n ? n + (n === 1 ? ' element' : ' elements') + ' removed until you reload.' : 'Nothing removed yet.';
+    setDisabled(undo, !n);
   }
 
   function onKey(e) {
+    if (!G.trusted(e)) {
+      // Synthetic keys from the page: never act on them, and keep them from our input.
+      if (ours(e)) e.stopImmediatePropagation();
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.type === 'keydown') quit();
       return;
     }
-    if (e.key === 'Enter' && e.type === 'keydown') {
+    if (e.key === 'Enter' && e.type === 'keydown' && !zap) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      save();
+      save(e);
       return;
     }
     // Typing in our selector field must not trigger the page's keyboard shortcuts.
@@ -234,25 +308,45 @@
 
   function quit() {
     listen(false);
-    restorePreview();
+    if (observer) { try { observer.disconnect(); } catch (e) { /* ignore */ } observer = null; }
+    restorePreview(); // zapped elements stay hidden until the page is reloaded
     if (host.parentNode) host.parentNode.removeChild(host);
     if (root.__as_picker__ === api) delete root.__as_picker__;
   }
 
-  wider.addEventListener('click', function () { if (level < chain.length - 1) { level++; generate(); } });
-  narrower.addEventListener('click', function () { if (level > 0) { level--; generate(); } });
+  function onTrusted(fn) { return function (e) { if (G.trusted(e)) fn(e); }; }
+  wider.addEventListener('click', onTrusted(function () { if (level < chain.length - 1) { level++; generate(); } }));
+  narrower.addEventListener('click', onTrusted(function () { if (level > 0) { level--; generate(); } }));
   hide.addEventListener('click', save);
-  cancel.addEventListener('click', quit);
-  move.addEventListener('click', function () {
+  undo.addEventListener('click', onTrusted(unzap));
+  cancel.addEventListener('click', onTrusted(quit));
+  move.addEventListener('click', onTrusted(function () {
     var right = panel.style.right !== 'auto';
     panel.style.right = right ? 'auto' : '16px';
     panel.style.left = right ? '16px' : 'auto';
-  });
-  input.addEventListener('input', function () { if (!busy) preview(input.value); });
+    changedAt = Date.now();
+  }));
+  input.addEventListener('input', function (e) { if (!busy && G.trusted(e)) preview(input.value); });
+
+  // Intersection Observer v2: is the panel fully visible, uncovered and unaltered right now?
+  if (hasIOv2) {
+    try {
+      observer = new root.IntersectionObserver(function (entries) {
+        var v = G.visibleFrom(entries[entries.length - 1]);
+        if (v === true && visible !== true) visibleSince = Date.now();
+        visible = v;
+        if (!zap && !busy) preview(selector); // re-evaluates the Hide button and the message
+      }, { threshold: [1], trackVisibility: true, delay: G.IO_DELAY_MS });
+      observer.observe(panel);
+    } catch (e) {
+      observer = null;
+      visible = null; // no v2 after all: the other guards still apply
+    }
+  }
 
   var api = { quit: quit };
   root.__as_picker__ = api;
   doc.documentElement.appendChild(host);
   listen(true);
-  preview('');
+  if (zap) zapInfo(); else preview('');
 })(typeof globalThis !== 'undefined' ? globalThis : this);
