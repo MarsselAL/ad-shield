@@ -1,6 +1,6 @@
 # AdBrake — Privacy Policy
 
-_Last updated: 21 November 2026. Applies to AdBrake version 2.0.0 and later._
+_Last updated: 2 December 2026. Applies to AdBrake version 2.0.0 and later._
 
 **Short version: AdBrake does not collect, store on any server, sell or share any personal
 data. It has no developer-operated server.**
@@ -41,6 +41,18 @@ AdBrake asks for access to all websites so its blocking and hiding rules can app
 site. It uses that access to block or modify requests and to hide page elements; it does not
 read, copy or transmit page content. See the extension's description for a permission-by-permission
 explanation.
+
+## How to check this yourself
+- **Watch the network:** open `chrome://extensions`, turn on Developer mode, click AdBrake's
+  "service worker" link under "Inspect views" and open the Network tab. Every request the
+  extension's background makes is listed there: only its own files, plus the three filter-list
+  addresses above when an update runs (Settings > "Update now" starts one).
+- **Read the source:** the README section "Check it yourself" lists the one command that finds
+  every place in the code that can make a request, and what each one does:
+  https://github.com/MarsselAL/ad-shield#check-it-yourself
+- **Check the package:** the build is reproducible; `tools/verify_build.py` compares an installed
+  copy with a build from the source, file by file:
+  https://github.com/MarsselAL/ad-shield/blob/main/docs/REPRODUCIBLE.md
 
 ## Support links
 The popup and settings page contain an optional "Support" link (and payment addresses) that open

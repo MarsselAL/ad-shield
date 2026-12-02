@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for tools/package.py: the zip to share has INSTALL.txt and manifest.json under adbrake/
 and no tests, tools, results or other docs; the store zip has manifest.json at its root and no
-INSTALL.txt.
+INSTALL.txt; both zips are reproducible (same source, same bytes). Also tools/verify_build.py.
 
 Run with:  python3 -I tests/test_package.py      (offline; prints "RESULT OK <n> passed")
 """
@@ -134,6 +134,138 @@ class Package(unittest.TestCase):
         self.assertEqual(len(self.store_names), len(set(self.store_names)))
         for n, b in expect.items():
             self.assertEqual(self.store_bytes[n], b, n)
+
+
+class Reproducible(unittest.TestCase):
+    """Same source, same zip bytes: fixed timestamps and permissions, sorted entries, no extra
+    fields, so anyone can rebuild the store zip and compare sha256 (tools/verify_build.py)."""
+
+    def make_root(self):
+        d = tempfile.mkdtemp(prefix="adshield-test-repro-")
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(os.path.join(d, "docs"))
+        os.makedirs(os.path.join(d, "src", "b"))
+        os.makedirs(os.path.join(d, "src", "a"))
+        for name, text in (("manifest.json", "{}"), ("LICENSE", "x"), ("NOTICE.md", "x"),
+                           ("docs/INSTALL.txt", "Install steps\n"), ("src/b/z.js", "z"), ("src/a/y.js", "y"),
+                           ("src/zz.js", "1"), ("src/A.js", "2")):
+            with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
+                fh.write(text)
+        return d
+
+    def build_both(self, root, tag):
+        out, store = os.path.join(root, tag + ".zip"), os.path.join(root, tag + "-store.zip")
+        package.build_zip(out, root=root)
+        package.build_store_zip(store, root=root)
+        with open(out, "rb") as a, open(store, "rb") as b:
+            return a.read(), b.read(), store
+
+    def test_mtime_and_mode_do_not_change_the_bytes(self):
+        root = self.make_root()
+        first, first_store, _ = self.build_both(root, "one")
+        for rel in ("manifest.json", "src/a/y.js", "src/zz.js", "docs/INSTALL.txt"):
+            os.utime(os.path.join(root, rel), (1234567890, 1234567890))
+        os.chmod(os.path.join(root, "src", "b", "z.js"), 0o755)
+        os.chmod(os.path.join(root, "LICENSE"), 0o600)
+        second, second_store, store = self.build_both(root, "two")
+        self.assertEqual(first, second)
+        self.assertEqual(first_store, second_store)
+
+    def test_entries_are_normalised(self):
+        root = self.make_root()
+        _, _, store = self.build_both(root, "one")
+        with zipfile.ZipFile(store) as z:
+            infos = z.infolist()
+            self.assertEqual(z.comment, b"")
+        names = [i.filename for i in infos]
+        self.assertEqual(names, sorted(names))
+        self.assertEqual(names, ["LICENSE", "NOTICE.md", "manifest.json", "src/A.js", "src/a/y.js", "src/b/z.js", "src/zz.js"])
+        for i in infos:
+            self.assertEqual(i.date_time, package.ZIP_DATE, i.filename)
+            self.assertEqual(i.external_attr, package.ZIP_MODE << 16, i.filename)
+            self.assertEqual(i.create_system, 3, i.filename)
+            self.assertEqual(i.extra, b"", i.filename)
+            self.assertEqual(i.compress_type, zipfile.ZIP_DEFLATED, i.filename)
+
+    def test_real_store_zip_is_byte_identical_twice(self):
+        d = tempfile.mkdtemp(prefix="adshield-test-repro-real-")
+        self.addCleanup(shutil.rmtree, d, True)
+        a, b = os.path.join(d, "a.zip"), os.path.join(d, "b.zip")
+        package.build_store_zip(a)
+        package.build_store_zip(b)
+        self.assertEqual(package.sha256_file(a), package.sha256_file(b))
+        with open(a, "rb") as fh:
+            import hashlib
+            self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), package.sha256_file(a))
+
+class VerifyBuild(unittest.TestCase):
+    """tools/verify_build.py: compares a zip, a store .crx or an installed extension folder with a
+    store zip built from this source; store-added _metadata/ is ignored."""
+
+    @classmethod
+    def setUpClass(cls):
+        import verify_build
+        cls.vb = verify_build
+        cls.tmp = tempfile.mkdtemp(prefix="adshield-test-verify-")
+        cls.ref = os.path.join(cls.tmp, "ref.zip")
+        with zipfile.ZipFile(cls.ref, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("manifest.json", "{}")
+            z.writestr("src/a.js", "a")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def zip_bytes(self, files, level=9):
+        import io
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=level) as z:
+            for n, t in files:
+                z.writestr(n, t)
+        return buf.getvalue()
+
+    def write(self, name, data):
+        p = os.path.join(self.tmp, name)
+        with open(p, "wb") as fh:
+            fh.write(data)
+        return p
+
+    def test_identical_zip(self):
+        res = self.vb.compare(self.ref, self.ref)
+        self.assertEqual(res["verdict"], "IDENTICAL")
+
+    def test_same_content_other_bytes(self):
+        p = self.write("other.zip", self.zip_bytes([("src/a.js", "a"), ("manifest.json", "{}")], level=1))
+        self.assertEqual(self.vb.compare(p, self.ref)["verdict"], "SAME CONTENT")
+
+    def test_crx3_with_store_metadata(self):
+        import struct
+        body = self.zip_bytes([("manifest.json", "{}"), ("src/a.js", "a"),
+                               ("_metadata/verified_contents.json", "[]")])
+        header = b"\x0a\x05proof"
+        p = self.write("x.crx", b"Cr24" + struct.pack("<II", 3, len(header)) + header + body)
+        self.assertEqual(self.vb.compare(p, self.ref)["verdict"], "SAME CONTENT")
+
+    def test_installed_folder(self):
+        d = os.path.join(self.tmp, "installed")
+        os.makedirs(os.path.join(d, "src"))
+        os.makedirs(os.path.join(d, "_metadata"))
+        for n, t in (("manifest.json", "{}"), ("src/a.js", "a"), ("_metadata/computed_hashes.json", "{}")):
+            with open(os.path.join(d, n), "w") as fh:
+                fh.write(t)
+        self.assertEqual(self.vb.compare(d, self.ref)["verdict"], "SAME CONTENT")
+
+    def test_changed_extra_and_missing_files_are_reported(self):
+        p = self.write("bad.zip", self.zip_bytes([("manifest.json", "{ }"), ("src/evil.js", "x")]))
+        res = self.vb.compare(p, self.ref)
+        self.assertEqual(res["verdict"], "DIFFERENT")
+        self.assertEqual(res["changed"], ["manifest.json"])
+        self.assertEqual(res["extra"], ["src/evil.js"])
+        self.assertEqual(res["missing"], ["src/a.js"])
+
+    def test_metadata_is_only_ignored_at_the_top(self):
+        p = self.write("meta.zip", self.zip_bytes([("manifest.json", "{}"), ("src/a.js", "a"), ("src/_metadata/x.js", "x")]))
+        self.assertEqual(self.vb.compare(p, self.ref)["extra"], ["src/_metadata/x.js"])
 
 
 class InstallSupportLines(unittest.TestCase):
