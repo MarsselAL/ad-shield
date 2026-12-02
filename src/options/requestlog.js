@@ -1,7 +1,7 @@
 /*
  * Options page: "What was blocked on a tab" (#sec-log). Lists what the network rules did on the
- * chosen tab since its page last loaded (chrome.storage.session "page:<tabId>".t, written by the
- * background), from chrome.declarativeNetRequest.getMatchedRules, or from the developer-install
+ * chosen tab since its page last loaded (the page's own time origin from src/content/general.js,
+ * else chrome.storage.session "page:<tabId>".t, written by the background), from chrome.declarativeNetRequest.getMatchedRules, or from the developer-install
  * records "rlog:<tabId>" (src/background/requestlog.js) when present, which add the address.
  * Rules are described in plain language by src/shared/requestlog.js after looking them up in our
  * packaged rules/<rulesetId>.json (manifest rulesets only) or getDynamicRules (updated lists).
@@ -72,6 +72,18 @@
     });
   }
 
+  /** The tab's top page time origin from src/content/general.js (as-page-t), or 0. */
+  function pageTime(tabId) {
+    return new Promise(function (resolve) {
+      try {
+        chrome.tabs.sendMessage(tabId, { type: 'as-page-t' }, { frameId: 0 }, function (resp) {
+          void chrome.runtime.lastError; // no receiver: not a web page, or blocking off there
+          resolve(resp && typeof resp.t === 'number' ? resp.t : 0);
+        });
+      } catch (e) { resolve(0); }
+    });
+  }
+
   function refresh() {
     var tabId = Number($('log-tab').value);
     if (busy || !isFinite(tabId) || !$('log-tab').value) return;
@@ -79,8 +91,12 @@
     $('log-refresh').disabled = true;
     $('log-status').textContent = 'Reading…';
     var pk = 'page:' + tabId, dk = R.DEBUG_PREFIX + tabId;
-    chrome.storage.session.get([pk, dk]).then(function (r) {
+    Promise.all([chrome.storage.session.get([pk, dk]), pageTime(tabId)]).then(function (all) {
+      var r = all[0];
       var t = r[pk] && typeof r[pk].t === 'number' ? r[pk].t : 0;
+      // Pages of sites without site data never wake the background (src/content/general.js), so
+      // the stored record may be an earlier page's: the page's own time origin wins (as in the popup).
+      if (all[1] > 0) t = all[1];
       var debug = (Array.isArray(r[dk]) ? r[dk] : []).filter(function (x) { return x && (!t || x.t >= t); });
       var filter = { tabId: tabId };
       if (t > 0) filter.minTimeStamp = t;
