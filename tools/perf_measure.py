@@ -305,7 +305,7 @@ def serve_https(html):
     return httpd.server_address[1], httpd.shutdown
 
 
-def measure_worker(root, hosts=None, settle=4.0):
+def measure_worker(root, hosts=None, settle=4.0, reps=3):
     import urllib.parse
     hosts = hosts or WORKER_HOSTS
     port, stop = serve_https(PROBE_PAGE)
@@ -318,7 +318,7 @@ def measure_worker(root, hosts=None, settle=4.0):
         time.sleep(4)  # first start: registrations, list setup
         tid, sid = lt.open_page(cdp, "about:blank")
         cdp.send("Target.setDiscoverTargets", {"discover": True})
-        for host, probe in hosts:
+        for host, probe in [h for h in hosts for _ in range(reps)]:
             sel = site_probe(root, host) if probe else None
             sw = lt.find_sw_target(cdp, ext, timeout=1)
             if sw:
@@ -349,6 +349,21 @@ def measure_worker(root, hosts=None, settle=4.0):
     finally:
         cdp.close()
         stop()
+    return summarize_worker(out)
+
+
+def summarize_worker(rows):
+    """Per host: runs, how many woke the worker, median worker busy ms and site-CSS ms."""
+    by = {}
+    for r in rows:
+        by.setdefault(r["host"], []).append(r)
+    out = []
+    for host, rs in by.items():
+        css = [r["siteCssMs"] for r in rs if r["siteCssMs"] is not None]
+        out.append({"host": host, "probe": rs[0]["probe"], "runs": len(rs),
+                    "workerWoken": sum(1 for r in rs if r["workerRunningAfter"]),
+                    "workerBusyMsMedian": statistics.median(r["workerBusyMs"] for r in rs),
+                    "siteCssMsMedian": statistics.median(css) if css else None})
     return out
 
 
@@ -357,6 +372,7 @@ def main(argv=None):
     ap.add_argument("--part", choices=["static", "css", "worker", "all"], default="all")
     ap.add_argument("--ext", default=ROOT, help="extension checkout to measure (default: this one)")
     ap.add_argument("--out")
+    ap.add_argument("--reps", type=int, default=3, help="--part worker: runs per host")
     a = ap.parse_args(argv)
     root = os.path.abspath(a.ext)
     res = {"root": root}
@@ -365,7 +381,7 @@ def main(argv=None):
     if a.part in ("css", "all"):
         res["css"] = measure_css(root)
     if a.part in ("worker", "all"):
-        res["worker"] = measure_worker(root)
+        res["worker"] = measure_worker(root, reps=a.reps)
     text = json.dumps(res, indent=1)
     print(text)
     if a.out:
