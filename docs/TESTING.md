@@ -1,5 +1,26 @@
 # Testing
 
+## How we test (1 December 2026, version 2.0.5)
+
+Rule for every page we publish (README, store listing, posts): a claim needs a dated result in
+this file or in [benchmarks/](benchmarks/). Anything not measured is said to be not measured.
+
+| What | How | Network | Status |
+|---|---|---|---|
+| Logic, converter, rules, package | `bash tests/run.sh`: JavaScriptCore unit tests, `tests/test_rules.py` (every generated DNR rule against Chrome's rule schema), `tests/test_package.py`, `tests/test_qr.py`, `tests/test_popup_layout.py`, `tests/validate_manifest.py` | none | PASSED 2026-12-01: "ALL TESTS PASSED (645 tests in 28 files)", "validate_manifest: OK (15366 checks)" |
+| Reproducible build | `tests/test_package.py` builds the zips twice with changed file times and permissions and compares the bytes; `tools/verify_build.py` against a `git archive` copy of the source | none | PASSED 2026-12-01: store zip 2.0.5 rebuilt from a clean export, verdict IDENTICAL (sha256 `7952ed85…0858` for the tree at that commit) |
+| Rules in a real browser | `python3 tools/live_test.py --smoke`: Chrome with a throwaway profile, Chrome's own matcher (`testMatchOutcome`, nothing sent), hiding CSS and the element picker on a 127.0.0.1 page | one request to example.com | see the dated rows below; rerun before each release |
+| YouTube | `python3 -I tools/youtube_test.py`: three videos, 30 s each, fresh profile | **YouTube** | see "YouTube" below; YouTube changes often, so a pass is only valid for its date |
+| Twitch | `python3 tools/live_test.py --live …` | **Twitch** | ad blocking NOT REPRODUCED (Twitch served no ad in the automated runs) |
+| Speed, memory, video start time | benchmark on branch `claude/startup-bench` (method in [benchmarks/](benchmarks/README.md)) | yes | **NOT MEASURED.** No speed claim is made until it is. |
+| Ads blocked compared with other blockers | none yet | | **NOT MEASURED.** See [COMPARISON.md](COMPARISON.md). |
+| Store copy equals source | `tools/verify_build.py` on an installed store copy | none | NOT RUN: the store listings are not live yet |
+
+The sections below are older, dated results. The matrix that follows was written for version
+1.0 (Twitch only) and is kept as a record.
+
+## Earlier results
+
 Status as of 2026-11-12. Only what was run, with evidence, is marked PASSED. Statuses: PASSED,
 FAILED, NOT REPRODUCED (the situation did not happen, so nothing is proven), NOT RUN.
 

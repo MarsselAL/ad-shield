@@ -28,13 +28,24 @@ WHAT IT DOES
 • Filter lists update about once a week (can be turned off).
 
 PRIVACY
-• No telemetry, no analytics, no accounts, no remote configuration. Nothing you browse is sent to the developer.
+• No telemetry, no analytics, no accounts, no remote configuration, no remote code. Nothing you browse is sent to the developer; there is no developer server.
 • Settings, your site list and your own filters stay in your browser.
-• The only network requests AdBrake makes itself: the weekly download of three public filter lists from their official hosts, and, on a supported live-streaming site, requests to that site's own servers for an ad-free copy of the stream you are watching.
+• The only network requests AdBrake makes itself: the weekly download of three public filter lists from their official hosts (can be turned off), and, on a supported live-streaming site, requests to that site's own servers for an ad-free copy of the stream you are watching.
+• The weekly update downloads plain-text filter lists and turns them into blocking rules: data, not code. All program code is in the package.
+• Check it yourself: the service worker's Network tab (chrome://extensions, Developer mode, "Inspect views") shows every request AdBrake makes. The source code and a step-by-step check are linked below.
 • Free and open source under the MIT licence. Third-party components and their licences are listed in the source repository (NOTICE.md).
 
-PERMISSIONS
-AdBrake asks for access to all websites because blocking, hiding and cookie rules must apply on every site you visit. It does not collect or transmit what it sees. Full explanation and source code are linked below.
+PERMISSIONS, ONE BY ONE
+• Read and change data on all websites (host access): blocking, cookie stripping and banner hiding must work on every site. AdBrake does not read, copy or send the pages you visit and keeps no browsing history.
+• declarativeNetRequest: the browser's own rule engine blocks ad and tracker requests. The browser applies the rules; AdBrake does not see or log your requests.
+• declarativeNetRequestFeedback: used only when you open the popup, to count what was blocked on that tab, and for the badge number. Nothing is logged or sent.
+• scripting: injects AdBrake's own packaged hiding styles and page scripts, and the element picker when you click it. Never code from the internet.
+• storage and unlimitedStorage: settings and the updated filter lists, kept on your computer only (several megabytes). Not synced, not sent.
+• alarms: one weekly alarm for the filter-list update. None while automatic updates are off; nothing else is scheduled.
+Not requested: tabs, browsing history, cookies, web request interception, proxy, downloads.
+
+HOW WE TEST
+Every change runs an automated test suite (rule conversion, every network rule checked against the browser's rule format, package contents) and a test in a real browser. Speed and memory have not been measured yet, so AdBrake makes no speed claims; a public benchmark is in progress and its method and results will be published in the source repository, whichever way they go. Builds are reproducible: anyone can rebuild the package from the source and compare it.
 
 LIMITS
 Not every ad can be blocked (Chrome's rule system cannot express every filter type). Do not run several ad blockers at once. AdBrake is independent and not affiliated with any website or filter-list project.
@@ -49,7 +60,10 @@ https://github.com/MarsselAL/ad-shield
 Notes: v1 was rejected for keyword spam (Yellow Argon, 22 Nov 2026) over the line listing
 "YouTube, Google, Twitch, Amazon, EasyList or DuckDuckGo". The text above names no third-party
 brands at all; keep it that way (attribution lives in NOTICE.md, not the listing).
-"No telemetry / no remote config" are true (see `privacy-policy.md`). The repo is private
+"No telemetry / no remote config / no remote code" are true (see `privacy-policy.md`).
+No speed or performance claims ("faster", "lighter", "videos start sooner") anywhere in the
+listing until `docs/benchmarks/` has published results; the permission lines above match the
+README table and `permissions.md`. The repo is private
 today; the GitHub link must go live (repo public) before submission or be removed.
 The Revolut link is the only donation link in the listing, as requested. The settings page also
 shows USDC and BTC addresses (see `review-risks.md`, risk 6); the popup shows only the Revolut link

@@ -9,13 +9,15 @@ No telemetry. No accounts. No remote configuration.</p>
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-2f7d5b">
   <img alt="Chrome 120+" src="https://img.shields.io/badge/Chrome-120%2B-2f7d5b">
   <img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-2f7d5b">
-  <img alt="Version 2.0.0" src="https://img.shields.io/badge/version-2.0.0-2f7d5b">
+  <img alt="Version 2.0.5" src="https://img.shields.io/badge/version-2.0.5-2f7d5b">
 </p>
 
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#what-it-does">Features</a> ·
   <a href="#privacy">Privacy</a> ·
+  <a href="#permissions-and-why">Permissions</a> ·
+  <a href="#how-we-test">How we test</a> ·
   <a href="#support">Support</a> ·
   <a href="https://marsselal.github.io/ad-shield/store/privacy-policy.html">Privacy policy</a>
 </p>
@@ -111,10 +113,27 @@ the same stream with a different player type (a "backup stream") and plays that 
 no ad. If every backup also has the ad, it removes the ad segments from the playlist. It also
 blocks Twitch's client-side ad requests and hides standalone ad videos.
 
-Test status: see [docs/TESTING.md](docs/TESTING.md). Short version: offline tests and a
-browser smoke test pass (the smoke test checks the general rules with Chrome's own matcher and
-the cosmetic CSS on a local page); a live Twitch run showed normal playback, but no ad appeared
-in the automated run, so Twitch ad blocking was not yet proven there.
+## How we test
+
+We only claim what we have measured, and we say when and how. Details and dated results:
+[docs/TESTING.md](docs/TESTING.md).
+
+- **Every change:** `bash tests/run.sh`, offline: unit tests of the blocking logic, the filter
+  converter, every generated network rule checked against Chrome's rule schema, the package
+  contents and the manifest.
+- **In a real browser:** `python3 tools/live_test.py --smoke` loads the extension in Chrome with a
+  throwaway profile and checks the rules with Chrome's own matcher, the hiding CSS and the element
+  picker on a local page.
+- **On YouTube and Twitch:** separate scripts that watch real videos and report what was served
+  and what was blocked. These sites change often; a pass on one day does not prove the next.
+- **Speed and memory: not measured yet, so not claimed.** A benchmark (video start time and page
+  load, against no blocker and uBlock Origin Lite) is being built; method and results will be in
+  [docs/benchmarks/](docs/benchmarks/). Until then AdBrake makes no claim that it is faster or
+  lighter than anything.
+- **Builds:** reproducible. Anyone can rebuild the store zip from this source and compare it
+  ([docs/REPRODUCIBLE.md](docs/REPRODUCIBLE.md)).
+- **Compared with other blockers:** [docs/COMPARISON.md](docs/COMPARISON.md), including where
+  uBlock Origin Lite is the better choice.
 
 ## Install
 
@@ -147,6 +166,19 @@ The built files in `build/` are committed. To rebuild them: `python3 tools/build
    folder. It also covers macOS, the "developer mode extensions" message at browser start
    (expected; close it, do not disable), pinning the icon, the settings, weekly list updates,
    updating to a new zip and uninstalling.
+
+## Verify a build
+
+The zips are reproducible: the same source gives byte-identical zips (fixed timestamps and
+permissions, sorted entries), and `tools/package.py` prints their sha256. To check that a store
+zip, a `.crx` or an installed copy is exactly this source:
+
+```
+git checkout v<version>
+python3 -I tools/verify_build.py PATH   # IDENTICAL / SAME CONTENT / DIFFERENT
+```
+
+Details and limits: [docs/REPRODUCIBLE.md](docs/REPRODUCIBLE.md).
 
 ## Contributing and security
 
@@ -226,21 +258,29 @@ To rebuild with fresh lists: `python3 -I tools/build_rules.py`, then `bash tests
 
 ## Permissions and why
 
-| Permission | Why |
-|---|---|
-| `storage` | Settings, allowlist and statistics. |
-| `scripting` | Registers the cosmetic CSS / page script / autoconsent content scripts; injects site CSS and My filters; injects the element picker when you click "Hide an element on this page"; runs autoconsent's page-world snippets; removes leftover dynamic scripts of older versions. |
-| `declarativeNetRequest` | Static rulesets in `rules/` and the dynamic allowlist rule. |
-| `declarativeNetRequestFeedback` | Popup counts via `getMatchedRules` and the badge count (see below). |
-| host `<all_urls>` | Needed for `modifyHeaders` (cookie stripping), for CSS on all sites and for autoconsent. |
+Every permission in `manifest.json`, why AdBrake needs it, and what it does **not** do with it.
 
-There is no `tabs`, `webRequest`, `webNavigation`, `cookies` or `proxy` permission.
+| Permission | Why it is needed | What it does not do |
+|---|---|---|
+| `declarativeNetRequest` | Chrome's built-in rule engine: the packaged rulesets in `rules/` block ad and tracker requests, strip third-party tracker cookies, remove tracking parameters and send the `Sec-GPC` header; one dynamic rule holds your per-site allowlist; updated filter lists are installed as dynamic rules. | Chrome applies the rules itself. AdBrake does not see, log or keep the requests your pages make. |
+| `declarativeNetRequestFeedback` | When you open the popup, one `getMatchedRules` call for the current tab gives the "ads / trackers / cookie banners blocked" counts; also the toolbar badge count. | No log of matched requests is kept or sent. It is not called in the background. |
+| `scripting` | Registers and injects AdBrake's own packaged files: element-hiding CSS, a site's hiding CSS and your "My filters", the element picker (only when you click "Hide element"), the YouTube page scripts, autoconsent (only if auto-reject is on) and autoconsent's packaged helper functions. | Never injects code from the network: every script it runs is in the package (see Privacy). The few results it reads back (the element you picked, autoconsent's yes/no checks for a consent pop-up) stay in the extension. |
+| `storage` | Settings, allowlist, "My filters", counters and the downloaded filter lists, in `chrome.storage.local` / `session` on your computer. | Not synced (no `storage.sync`), never sent anywhere. Removing AdBrake deletes it. |
+| `unlimitedStorage` | The weekly-updated filter rules and site hiding data are several megabytes, more than the default storage quota. | Nothing else is stored; no files outside the browser profile. |
+| `alarms` | Two alarms only, both in `src/background/updater.js`: the weekly filter-list update and a one-off check shortly after start. | No alarm exists while "Update filter lists automatically" is off. Nothing else is scheduled or delayed. |
+| Host access `<all_urls>` | Blocking and cookie stripping must work on every site; header rules (`modifyHeaders`), the hiding CSS, cookie-banner handling and the YouTube / Twitch page scripts all need host access. | Does not read, copy or send the pages you visit, and keeps no browsing history. |
+| `web_accessible_resources` (not a permission) | Seven small stand-in scripts in `src/surrogates/` that replace blocked ad / analytics scripts so pages do not break. | They send nothing. A site could load them to detect that AdBrake is installed. |
+
+Not requested: `tabs`, `webRequest`, `webNavigation`, `cookies`, `history`, `proxy`,
+`activeTab`, `userScripts`, `management`, `downloads`, `nativeMessaging`, `identity`.
+(`chrome.tabs.query`, `sendMessage`, `reload` and `create` work without the `tabs` permission;
+without it AdBrake cannot read tab addresses or titles through that API.)
 
 ### Why `getMatchedRules` for the counts
 
 The extension is installed unpacked, so both feedback APIs would work. `onRuleMatchedDebug`
 fires for every matched request and keeps the service worker awake (and is unpacked-only),
-which costs performance on every page. Instead the popup calls
+which adds background work on every page. Instead the popup calls
 `chrome.declarativeNetRequest.getMatchedRules({tabId, minTimeStamp})` once when it opens
 (rate limit: 20 calls per 10 minutes) and sorts the matches by ruleset into ads, trackers,
 cookies stripped and cookie-banner scripts blocked; allow rules are left out by their id range.
@@ -251,21 +291,53 @@ requests itself); on Twitch tabs the Twitch count replaces it once a video ad wa
 
 ## Privacy
 
-- No telemetry, no analytics, no accounts, no remote configuration, no proxies.
+- **No telemetry**: no analytics, crash reports, usage pings, IDs or accounts.
+- **No remote configuration**: no setting, switch or rule is changed from a server. What AdBrake
+  does is decided by the installed package and your settings.
+- **No remote code**: all JavaScript is in the package. Nothing is loaded with `<script src>`
+  from the network; no `eval` or `new Function` in `src/`. The weekly update downloads plain-text
+  filter lists and converts them into blocking rules and CSS selectors: data, not code. (On
+  Twitch, the page script wraps Twitch's own video worker script, which the page loads anyway,
+  with AdBrake's packaged worker code.)
+- **No proxies, no developer server.** There is no AdBrake server to send anything to.
 - The only network requests the extension itself makes:
   - the weekly downloads of the three public filter lists
     (`https://easylist.to/easylist/easylist.txt`, `https://easylist.to/easylist/easyprivacy.txt`,
     `https://secure.fanboy.co.nz/fanboy-cookiemonster.txt`) while "Update filter lists
-    automatically" is on, or when you press "Update now". No cookies or other data are sent with
-    them. Switch the option off to stop them;
+    automatically" is on, or when you press "Update now". Cookies are omitted and nothing is
+    added to them; like any request, the list hosts see your IP address and the time. Switch the
+    option off to stop them (the packaged lists keep working);
   - on Twitch pages only, when a stream has an ad: requests to Twitch's own servers
     (`gql.twitch.tv` for a playback token, `usher.ttvnw.net` for the playlist) for the same stream
     as another player type ("backup stream"), sent from the Twitch page like the player's own.
 - The element picker, "My filters" and the tracking-parameter removal are fully local (no
   requests; tracking parameters are removed by a browser rule before the page loads).
-- autoconsent is downloaded only when you run `tools/vendor_autoconsent.py`, never by the
-  extension.
-- Settings, the allowlist, "My filters" and statistics stay in your browser (`chrome.storage`).
+- Stored on your computer only (`chrome.storage`): settings, the allowlist, "My filters",
+  counters, downloaded lists, and, for the occasional support note, the install date, a running
+  "ads blocked" total and the tab, address and load time of the last page where you opened the
+  popup (so a page is not counted twice).
+- autoconsent is downloaded only when a maintainer runs `tools/vendor_autoconsent.py`, never by
+  the extension.
+
+### Check it yourself
+
+- **Network:** open `chrome://extensions`, turn on Developer mode, click AdBrake's
+  "service worker" link (Inspect views) and open the **Network** tab (the popup and the settings
+  page have their own DevTools: right-click > Inspect). Browse for a while. You should see only
+  requests for the extension's own files
+  (`chrome-extension://…`), plus the three list addresses above when an update runs (Settings >
+  "Update now" triggers one). On Twitch, the page's own DevTools show the Twitch requests.
+- **Source:** to list every place that can make a request:
+  `grep -rniE "fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource" src`. The only request
+  to an outside address that AdBrake chooses is `download()` in `src/background/updater.js`,
+  which reads the three URLs in `src/shared/lists.js`. The other `fetch` calls read files inside
+  the extension (`chrome.runtime.getURL`); `realFetch` in `src/page/` and `src/worker/` is the
+  Twitch page's own `fetch`, used only for Twitch playlists and the backup-stream requests to
+  Twitch, and the synchronous `XMLHttpRequest` in `src/page/page.js` reads Twitch's own video
+  worker script (same Twitch address) to wrap it; the scriptlets in `src/scriptlets/lib.js` wrap the page's `fetch` / `XMLHttpRequest`
+  to remove ad data from YouTube responses and send nothing themselves.
+- **Package:** check that the installed copy is this source with `tools/verify_build.py`
+  ([docs/REPRODUCIBLE.md](docs/REPRODUCIBLE.md)).
 
 ## Settings and on/off switch
 
@@ -306,7 +378,7 @@ Reload the tab after switching.
   zip.
 - DNR cannot express everything uBlock Origin can: pop-up blocking, list scriptlets, procedural
   cosmetic filters, `$redirect`/`$csp`, the lists' `$removeparam` (we strip our own fixed list of
-  46 tracking parameters instead), and most regex filters are skipped, so
+  102 tracking parameters instead), and most regex filters are skipped, so
   some sites (especially anti-adblock walls) work less well than with uBlock Origin. Our own
   scriptlets cover YouTube only; YouTube changes its data shapes often, so they can stop
   working until a new release. Ads that YouTube stitches into the video stream (server-side,
