@@ -25,6 +25,9 @@
     <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/></symbol>
     <symbol id="i-reload" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M10 9v6M14 9v6"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></symbol>
   </svg>
 
@@ -71,13 +74,26 @@
             <span class="track"></span>
           </label>
         </div>
+        <div class="row" id="pause-row">
+          <span id="pause-text">Pause on this site</span>
+          <button type="button" class="mini" id="pause" title="Turn blocking off on this site for one hour">1 hour</button>
+        </div>
+        <div class="row">
+          <span class="row-text"><span>Site shows an adblock wall</span><span class="muted hint">Lets its requests load; hiding stays on.</span></span>
+          <label class="switch" title="This site refuses to work with an ad blocker: allow its requests, keep hiding ads">
+            <input type="checkbox" id="site-light" aria-label="This site shows an adblock wall: allow its requests, keep hiding ads">
+            <span class="track"></span>
+          </label>
+        </div>
+        <button type="button" class="link-btn log-link" id="open-log"><svg class="ico" aria-hidden="true"><use href="#i-log"/></svg>What was blocked on this tab</button>
       </div>
       <button id="site-reload" class="primary" hidden>Reload tab</button>
       <p class="muted small" id="pick-error" hidden></p>
     </div>
 
     <div class="actions" id="actions">
-      <button type="button" class="pill" id="pick" title="Hide an element on this page" aria-label="Hide an element on this page" hidden><svg class="ico" aria-hidden="true"><use href="#i-cursor"/></svg><span>Hide element</span></button>
+      <button type="button" class="pill" id="pick" title="Hide an element on this page" aria-label="Hide an element on this page" hidden><svg class="ico" aria-hidden="true"><use href="#i-cursor"/></svg><span>Hide</span></button>
+      <button type="button" class="pill" id="zap" title="Click elements to remove them until you reload (nothing is saved)" aria-label="Zap elements until reload" hidden><svg class="ico" aria-hidden="true"><use href="#i-zap"/></svg><span>Zap</span></button>
       <button type="button" class="pill pill-accent" id="allow-toggle" hidden><svg class="ico" aria-hidden="true"><use href="#i-list-plus" id="allow-icon"/></svg><span id="allow-label">Allowlist site</span></button>
     </div>
     <!-- Site-specific: one compact row on Twitch tabs; the details are in its tooltip and for screen readers -->
@@ -153,6 +169,7 @@
   <script src="../config.js"></script>
   <script src="../shared/settings.js"></script>
   <script src="../shared/blocking.js"></script>
+  <script src="../shared/sitemodes.js"></script>
   <script src="../shared/stats.js"></script>
   <script src="../shared/donate.js"></script>
   <script src="../shared/supportprompt.js"></script>

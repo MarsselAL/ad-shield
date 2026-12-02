@@ -155,6 +155,7 @@
       <a class="nav-row" href="#sec-allowlist"><span class="opt-ico" aria-hidden="true"><svg class="ico"><use href="#i-list"/></svg></span><span>Sites where blocking is off</span><svg class="ico chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
       <a class="nav-row" href="#sec-filters"><span class="opt-ico" aria-hidden="true"><svg class="ico"><use href="#i-funnel"/></svg></span><span>My filters</span><svg class="ico chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
       <a class="nav-row" href="#sec-order"><span class="opt-ico" aria-hidden="true"><svg class="ico"><use href="#i-sort"/></svg></span><span>Twitch backup stream order</span><svg class="ico chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+      <a class="nav-row" href="#sec-log"><span class="opt-ico" aria-hidden="true"><svg class="ico"><use href="#i-list"/></svg></span><span>What was blocked on a tab</span><svg class="ico chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
       <a class="nav-row" href="#sec-stats"><span class="opt-ico" aria-hidden="true"><svg class="ico"><use href="#i-chart"/></svg></span><span>Statistics</span><svg class="ico chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
     </nav>
 
@@ -229,6 +230,22 @@
       </div>
     </section>
 
+    <section class="card" id="sec-log">
+      <h2>What was blocked on a tab</h2>
+      <p class="muted">What AdBrake's network rules did on a tab since its page last loaded, and which list each rule comes from. Chrome reports this on this device; nothing is sent anywhere. Hidden page elements are not listed. Request addresses are shown only in developer (unpacked) installs: Chrome gives store installs the rule and the time, not the address.</p>
+      <div class="row left">
+        <select id="log-tab" aria-label="Tab to show"></select>
+        <button class="primary" id="log-refresh">Refresh</button>
+        <span class="muted" id="log-status" aria-live="polite"></span>
+      </div>
+      <div class="log-wrap">
+        <table class="lists log" aria-label="Requests AdBrake handled on this tab">
+          <thead><tr><th>Time</th><th>Action</th><th>Request</th><th>Rule source</th><th>Rule</th></tr></thead>
+          <tbody id="log-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="card" id="sec-stats">
       <h2>Statistics</h2>
       <div class="row left">
@@ -262,9 +279,12 @@
   <script src="../shared/settings.js"></script>
   <script src="../shared/blocking.js"></script>
   <script src="../shared/userfilters.js"></script>
+  <script src="../shared/sitemodes.js"></script>
+  <script src="../shared/requestlog.js"></script>
   <script src="../shared/lists.js"></script>
   <script src="../shared/donate.js"></script>
   <script src="../shared/supportprompt.js"></script>
   <script src="options.js"></script>
+  <script src="requestlog.js"></script>
 </body>
 </html>
