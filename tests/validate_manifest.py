@@ -49,13 +49,37 @@ checks = 0
 
 # rules/youtube.json besides its two block rules (exact; see the youtube check below).
 YOUTUBE_PP = "oAEBogYBLg"
+# Rule 3 covers www.youtube.com/watch?... and /live/<11-char id> (that path serves the watch page
+# itself, no redirect to /watch: without pp its pre-roll was pruned and the player sat at 0x0 for
+# 11 s, measured 2026-12-02). youtu.be and youtube.com/watch redirect to www.youtube.com/watch first.
+YOUTUBE_PP_WATCH_RE = r"^https://www\.youtube\.com/(watch\?|live/[A-Za-z0-9_-]{11}(\?|$))"
+YOUTUBE_PP_ALLOW_RE = r"^https://www\.youtube\.com/(watch|live/[A-Za-z0-9_-]{11})\?(.*&)?pp=" + YOUTUBE_PP + "(&|$)"
 YOUTUBE_PP_RULES = [
     {"id": 3, "priority": 1,
      "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"addOrReplaceParams": [{"key": "pp", "value": YOUTUBE_PP}]}}}},
-     "condition": {"urlFilter": "|https://www.youtube.com/watch?", "resourceTypes": ["main_frame"]}},
+     "condition": {"regexFilter": YOUTUBE_PP_WATCH_RE, "resourceTypes": ["main_frame"]}},
     {"id": 500001, "priority": 2,  # allow rules use the allow id range (tools/filterlist.py ALLOW_ID_BASE)
      "action": {"type": "allow"},
-     "condition": {"urlFilter": "|https://www.youtube.com/watch?*pp=" + YOUTUBE_PP, "resourceTypes": ["main_frame"]}},
+     "condition": {"regexFilter": YOUTUBE_PP_ALLOW_RE, "resourceTypes": ["main_frame"]}},
+]
+# (url, redirected by rule 3, allowed by 500001) - the patterns are RE2-compatible, so Python re agrees.
+YOUTUBE_PP_CASES = [
+    ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", True, False),
+    ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&pp=" + YOUTUBE_PP, True, True),
+    ("https://www.youtube.com/watch?pp=" + YOUTUBE_PP + "&v=dQw4w9WgXcQ", True, True),
+    ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&pp=ygUHcmlja3JvbA%3D%3D", True, False),
+    ("https://www.youtube.com/live/jfKfPfyJRdk", True, False),
+    ("https://www.youtube.com/live/jfKfPfyJRdk?si=abc", True, False),
+    ("https://www.youtube.com/live/jfKfPfyJRdk?pp=" + YOUTUBE_PP, True, True),
+    ("https://www.youtube.com/live/jfKfPfyJRdk?si=abc&pp=" + YOUTUBE_PP, True, True),
+    ("https://www.youtube.com/live/jfKfPfyJRdk/extra", False, False),
+    ("https://www.youtube.com/live/", False, False),
+    ("https://www.youtube.com/@lofigirl/live", False, False),
+    ("https://www.youtube.com/shorts/abcdefghijk", False, False),
+    ("https://www.youtube.com/embed/dQw4w9WgXcQ", False, False),
+    ("https://www.youtube.com/watchlater", False, False),
+    ("https://m.youtube.com/watch?v=dQw4w9WgXcQ", False, False),
+    ("https://www.youtube.com.evil.example/watch?v=dQw4w9WgXcQ", False, False),
 ]
 
 def check(cond, msg):
@@ -304,6 +328,15 @@ def main():
             rest = sorted((json.dumps(x, sort_keys=True) for x in rules if isinstance(x, dict) and x not in blocks))
             want = sorted(json.dumps(x, sort_keys=True) for x in YOUTUBE_PP_RULES)
             check(rest == want, "rules/youtube.json: besides the two blocks exactly the pp redirect + allow rules %s, got %s" % (want, rest))
+            for url, redir, allow in YOUTUBE_PP_CASES:
+                check(bool(re.search(YOUTUBE_PP_WATCH_RE, url)) == redir, "pp redirect rule on %s: expected %s" % (url, redir))
+                check(bool(re.search(YOUTUBE_PP_ALLOW_RE, url)) == allow, "pp allow rule on %s: expected %s" % (url, allow))
+                if redir and not allow:
+                    # what the redirect produces must hit the allow rule (no loop)
+                    base, _, q = url.partition("?")
+                    q = "&".join(x for x in q.split("&") if x and not x.startswith("pp="))
+                    out = base + "?" + (q + "&" if q else "") + "pp=" + YOUTUBE_PP
+                    check(bool(re.search(YOUTUBE_PP_ALLOW_RE, out)), "pp redirect result %s must be allowed (loop guard)" % out)
         if r.get("id") == dnr_schema.REMOVEPARAM_RULESET:
             check(r.get("enabled") is True, "removeparam ruleset must be enabled by default")
             for msg in dnr_schema.removeparam_ruleset_errors(rules, r.get("path")):
