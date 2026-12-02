@@ -519,9 +519,10 @@ def write_report(outdir, env, runs, iterations=10000, seed=1):
                   (env.get("tcpConnectMsBefore") or {}).get("median"), (env.get("tcpConnectMsAfter") or {}).get("median")),
               "- Timer: from the moment the navigation is sent (CDP Page.navigate) to the page's event (both on the "
               "machine's clock); cap %d s." % env["capS"], "",
-              "Caveats: a signed-out, fresh profile is not a typical viewer (YouTube serves fewer ads to it and may "
-              "treat it differently); cold-cache numbers include downloading YouTube's player code every time; "
-              "one network and one machine.", ""]
+              "Caveats: a signed-out, fresh profile is not a typical viewer (YouTube may serve it a different number "
+              "of ads, and the start delay seen before on videos with a removed pre-roll is said to depend on the "
+              "account); cold-cache numbers include downloading YouTube's player code every time; one network and "
+              "one machine.", ""]
     with open(os.path.join(outdir, "report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     return overall
