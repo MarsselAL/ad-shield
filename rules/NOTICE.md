@@ -55,3 +55,17 @@ entry's `source` line says which):
 
 Attribution: **DuckDuckGo, Inc.** and **Brave Software, Inc.** No file was copied; the patterns
 were rewritten as anchored DNR regular expressions with https-only targets.
+
+## Consent "reject" stubs: reviewed, none used (2026-12-05)
+
+No cookie-consent stub (a script that replaces a CMP and answers its API with "rejected") is
+shipped. The candidates in Brave's resources (https://github.com/brave/adblock-resources,
+`resources/`, master on 2026-12-05) were checked one by one: `ampconsent-reject-unblock.js`,
+`didomi-reject.js`, `fundingchoices-reject.js`, `inmobi-reject.js`, `iubenda-reject-unblock.js`,
+`ketch-reject-unblock.js`, `onetrust-reject-unblock.js`, `osano-reject.js`, `pubtech-reject.js`,
+`securiti-reject.js`, `sourcepoint-reject.js`, `tarteaucitron-reject-unblock.js`,
+`termly-reject.js`, `transcend-reject.js`, `webtoffee-reject-unblock.js` and `zdconsent-reject.js`.
+Every one is a generated build of ryanbr/consent-rr (https://github.com/ryanbr/consent-rr,
+GPL-3.0) and carries no MPL-2.0 header of its own, so none may be copied into this MIT project
+(GPL code: ideas only). Cookie pop-ups are handled by DuckDuckGo autoconsent (MPL-2.0, reject
+only, see `../NOTICE.md`) and the EasyList Cookie List hiding above.

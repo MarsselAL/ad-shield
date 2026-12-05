@@ -1,14 +1,14 @@
 {
-  "integrity": "sha512-13gqaYWIblM65fgtipCLCOpbEJW9sUUnSwSInYwJs5WkGV0KYd/zybd+rTG0ukMQYtZTGQHGQJRQzH7aQhecpQ==",
+  "integrity": "sha512-YWBCj4stsCmVPyPMw14NpOOvoX4dJRNI7qFht2EzULQ2hmLorRRcIA+EQAyXb55MkVqSRzdLJ5rLCzBQQasnZg==",
   "licence": "MPL-2.0",
   "modified": false,
   "package": "@duckduckgo/autoconsent",
   "sha256": {
     "LICENSE": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
-    "autoconsent.cjs.js": "8e94c5f1c49481fdc74655b2fecabf8800a2cd71d93d240aa629c6fbb47b1cd6",
-    "compact-rules.json": "9eb6cf62e4a1422021b5c380a90552280e197148e26d621c63445f0245a625fe",
-    "content.bundle.js": "18af736242bfeb803771e4c5f2a91f39ec23f38d271ffd2ffa85bb851e3f7584"
+    "autoconsent.cjs.js": "d41fe36625aa8ab9e080ca4e6c30e2790d5daebb70d5655b6adb19e78063df26",
+    "compact-rules.json": "06746414d72e7d8b24d4525b949acc12a6c3761730fb80e189b44d73a6ad4a32",
+    "content.bundle.js": "d6b60dc43ed461786e3d2752997c32bd7ec120a347d8fd2c10558e046bd5bd58"
   },
-  "tarball": "https://registry.npmjs.org/@duckduckgo/autoconsent/-/autoconsent-18.15.0.tgz",
-  "version": "18.15.0"
+  "tarball": "https://registry.npmjs.org/@duckduckgo/autoconsent/-/autoconsent-18.19.0.tgz",
+  "version": "18.19.0"
 }

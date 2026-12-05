@@ -298,6 +298,44 @@ test('autoconsent init: config names exactly the options the vendored library kn
   });
 });
 
+test('autoconsent init: popup mutation observer and search timeout passed as DuckDuckGo does', function () {
+  // DuckDuckGo privacy extension #3786 sends enablePopupMutationObserver (a flag, off by default)
+  // and heuristicPopupSearchTimeout (a positive integer, library default 100 ms) in initResp.
+  // We send both explicitly, at the library defaults, on and off.
+  var src = readFile('vendor/autoconsent/autoconsent.cjs.js');
+  var def = /heuristicPopupSearchTimeout: (\d+),/.exec(src);
+  assert.ok(def, 'library default found');
+  calls.toTabs = [];
+  return send({ type: 'init', url: 'https://www.1news.co.nz/' }).then(function () {
+    var cfg = calls.toTabs[0].msg.config;
+    assert.equal(cfg.enablePopupMutationObserver, false);
+    assert.equal(cfg.heuristicPopupSearchTimeout, Number(def[1]));
+    assert.ok(Number.isInteger(cfg.heuristicPopupSearchTimeout) && cfg.heuristicPopupSearchTimeout > 0);
+  });
+});
+
+test('autoconsent never accepts: optOut in every init answer, no opt-in request anywhere', function () {
+  // AdBrake only rejects or hides cookie pop-ups. autoAction must stay 'optOut' (also when
+  // disabled, so a stale content script cannot fall back to anything else), and the background
+  // must never send autoconsent's 'optIn' command to a frame.
+  var src = readFile('src/background/general.js');
+  assert.ok(!/autoAction:\s*['"]optIn/.test(src), 'no optIn autoAction');
+  assert.ok(!/type:\s*['"]optIn['"]/.test(src), 'no optIn message');
+  calls.toTabs = [];
+  return send({ type: 'init', url: 'https://a.example/' }).then(function () {
+    assert.equal(calls.toTabs[0].msg.config.autoAction, 'optOut');
+    return setBlocking({ autoRejectCookies: false });
+  }).then(function () {
+    calls.toTabs = [];
+    return send({ type: 'init', url: 'https://a.example/' });
+  }).then(function () {
+    assert.equal(calls.toTabs[0].msg.config.enabled, false);
+    assert.equal(calls.toTabs[0].msg.config.autoAction, 'optOut');
+    calls.toTabs.forEach(function (c) { assert.ok(c.msg.type !== 'optIn', 'no optIn sent'); });
+    return setBlocking({ autoRejectCookies: true });
+  });
+});
+
 test('autoconsent eval: runs the named snippet in the MAIN world and answers with evalResp', function () {
   var name = Object.keys(self.module.exports.evalSnippets)[0];
   calls.toTabs = [];
