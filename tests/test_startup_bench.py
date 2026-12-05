@@ -2,10 +2,15 @@
 """Tests for the statistics in tools/startup_bench.py (median, percentiles, the summary per arm,
 the seeded bootstrap confidence interval of the difference in medians, the plain-words headline).
 
+Also the --profile-template helpers (copy of a signed-in Chrome profile, its check) and the
+signed-in lines of report.md, on synthetic folders and runs.
+
 Run with:  python3 -I tests/test_startup_bench.py      (offline; prints "RESULT OK <n> passed")
 """
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -114,6 +119,142 @@ class Stats(unittest.TestCase):
         self.assertIn("0.3 s slower", unsure)
         self.assertIn("includes no difference", unsure)
         self.assertIn("not enough", sb.headline(None, None))
+
+
+def _tree(root):
+    """{relative path: (bytes or link target, mtime)} of every file and link under root."""
+    out = {}
+    for d, dirs, files in os.walk(root):
+        for name in files + [x for x in dirs if os.path.islink(os.path.join(d, x))]:
+            p = os.path.join(d, name)
+            rel = os.path.relpath(p, root)
+            if os.path.islink(p):
+                out[rel] = ("link:" + os.readlink(p), None)
+            else:
+                with open(p, "rb") as f:
+                    out[rel] = (f.read(), os.stat(p).st_mtime_ns)
+    return out
+
+
+class ProfileTemplate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="sb-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tpl = os.path.join(self.tmp, "template")
+        files = {
+            "Local State": b"{}",
+            "Default/Cookies": b"cookie-db",
+            "Default/Preferences": b"{\"x\": 1}",
+            "Default/Network/Cookies": b"cookie-db-2",
+            "Default/Local Storage/leveldb/000003.log": b"ls",
+            "Default/Cache/Cache_Data/data_0": b"big",
+            "Default/Code Cache/js/index": b"big",
+            "Default/Service Worker/CacheStorage/abc/index": b"big",
+            "Default/Service Worker/Database/MANIFEST": b"keep",
+            "GrShaderCache/data_0": b"big",
+            "ShaderCache/data_0": b"big",
+            "Default/GPUCache/data_0": b"keep",
+        }
+        for rel, data in files.items():
+            p = os.path.join(self.tpl, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as f:
+                f.write(data)
+        os.symlink("host-12345", os.path.join(self.tpl, "SingletonLock"))  # dangling, as Chrome leaves it
+        os.symlink("/nonexistent/socket", os.path.join(self.tpl, "SingletonSocket"))
+        os.symlink("123456789", os.path.join(self.tpl, "SingletonCookie"))
+
+    def test_copy_keeps_profile_and_skips_locks_and_caches(self):
+        before = _tree(self.tpl)
+        dest = tempfile.mkdtemp(prefix="sb-chrome-", dir=self.tmp)
+        sb.copy_profile_template(self.tpl, dest)
+        got = _tree(dest)
+        for rel in ("Local State", "Default/Cookies", "Default/Preferences", "Default/Network/Cookies",
+                    "Default/Local Storage/leveldb/000003.log", "Default/Service Worker/Database/MANIFEST",
+                    "Default/GPUCache/data_0"):
+            self.assertIn(rel, got, rel)
+            self.assertEqual(got[rel][0], before[rel][0], rel)
+        for rel in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
+            self.assertFalse(os.path.lexists(os.path.join(dest, rel)), rel)
+        for rel in ("Default/Cache", "Default/Code Cache", "Default/Service Worker/CacheStorage",
+                    "GrShaderCache", "ShaderCache"):
+            self.assertFalse(os.path.exists(os.path.join(dest, rel)), rel)
+        # The template itself is untouched: same files, same bytes, same mtimes, locks still there.
+        self.assertEqual(_tree(self.tpl), before)
+
+    def test_copy_then_remove_leaves_template(self):
+        before = _tree(self.tpl)
+        dest = tempfile.mkdtemp(prefix="sb-chrome-", dir=self.tmp)
+        sb.copy_profile_template(self.tpl, dest)
+        with open(os.path.join(dest, "Default", "Cookies"), "wb") as f:
+            f.write(b"changed by Chrome")
+        shutil.rmtree(dest)
+        self.assertEqual(_tree(self.tpl), before)
+
+    def test_template_check(self):
+        self.assertIsNone(sb.profile_template_problem(self.tpl))
+        missing = sb.profile_template_problem(os.path.join(self.tmp, "nope"))
+        self.assertIn("does not exist", missing)
+        empty = os.path.join(self.tmp, "empty")
+        os.makedirs(os.path.join(empty, "Default"))
+        self.assertIn("Cookies", sb.profile_template_problem(empty))
+        # Newer Chrome keeps the cookie database in Default/Network/Cookies.
+        newer = os.path.join(self.tmp, "newer")
+        os.makedirs(os.path.join(newer, "Default", "Network"))
+        open(os.path.join(newer, "Default", "Network", "Cookies"), "wb").close()
+        self.assertIsNone(sb.profile_template_problem(newer))
+        afile = os.path.join(self.tmp, "afile")
+        open(afile, "wb").close()
+        self.assertIn("not a folder", sb.profile_template_problem(afile))
+
+
+def _run(idx, arm, signed_in, ms=2000):
+    return {"idx": idx, "pair": 0, "video": "v1", "arm": arm, "contentPlayingMs": ms, "firstPlayingMs": ms,
+            "firstFrameMs": ms + 100, "adShown": False, "adMs": 0, "timeout": False, "signedIn": signed_in,
+            "started": "2026-12-05T10:00:%02d" % idx, "chrome": "Chrome/150"}
+
+
+class SignedInReport(unittest.TestCase):
+    def setUp(self):
+        self.out = tempfile.mkdtemp(prefix="sb-report-")
+        self.addCleanup(shutil.rmtree, self.out, True)
+
+    def env(self, signed_in):
+        return {"capS": 30, "runsPerArm": 2, "mode": "headless", "warm": False, "signedIn": signed_in,
+                "extensionVersion": "2.0.6", "commit": "abc", "dirty": False}
+
+    def report(self, env, runs):
+        sb.write_report(self.out, env, runs, iterations=50, seed=1)
+        with open(os.path.join(self.out, "report.md"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_all_signed_in(self):
+        runs = [_run(1, "on", True), _run(2, "off", True), _run(3, "on", True), _run(4, "off", True)]
+        text = self.report(self.env(True), runs)
+        self.assertIn("signed in (profile template)", text)
+        self.assertIn("Signed in: 4 of 4 runs", text)
+        self.assertNotIn("WARNING", text)
+        self.assertNotIn("signed out, fresh profile", text)
+
+    def test_warns_when_a_run_was_not_signed_in(self):
+        runs = [_run(1, "on", True), _run(2, "off", False), _run(3, "on", None), _run(4, "off", True)]
+        text = self.report(self.env(True), runs)
+        self.assertIn("Signed in: 2 of 4 runs", text)
+        self.assertIn("WARNING", text)
+        self.assertIn("2 run(s) were NOT signed in", text)
+
+    def test_signed_out_report_unchanged(self):
+        runs = [_run(1, "on", None), _run(2, "off", None)]
+        text = self.report(self.env(False), runs)
+        self.assertIn("signed out, fresh profile", text)
+        self.assertNotIn("Signed in:", text)
+        self.assertNotIn("WARNING", text)
+
+    def test_default_tag(self):
+        self.assertEqual(sb.results_tag(None, None), "startup")
+        self.assertEqual(sb.results_tag(None, "/x/tpl"), "startup-signedin")
+        self.assertEqual(sb.results_tag("my run", "/x/tpl"), "startup-my_run")
+        self.assertEqual(sb.results_tag("a", None), "startup-a")
 
 
 if __name__ == "__main__":
