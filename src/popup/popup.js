@@ -29,6 +29,13 @@
  * (network blocking off there, hiding stays) and a link to the options page's "What was blocked"
  * log for this tab (options.html#log=<tabId>). "Zap" opens the picker in zap mode (click to remove
  * elements until reload, nothing saved).
+ * "Report" (header) opens the "Report a problem" panel in place of both panels: kind (Ad got
+ * through | Site broken | Other), a note, a tick box per line, and the exact text as a preview
+ * (src/shared/report.js builds it from what the popup already knows). Only on YouTube and Twitch
+ * tabs, and only when the panel opens, the page's top frame is asked for the video player's state
+ * (report.videoProbe via scripting.executeScript, MAIN world). "Copy report" puts the text on the
+ * clipboard; "Open GitHub issue" opens config.repoUrl's new-issue page with it filled in. Nothing
+ * is stored or sent by the extension.
  */
 (function () {
   'use strict';
@@ -45,6 +52,8 @@
   var modes = SM.normalize(null);
   var lastCounts = 0;
   var countTimer = null;
+  var shownCounts = null;      // the counts on screen, for the problem report
+  var twitchFacts = null;      // AdBrake's Twitch status for this tab, for the problem report
 
   function fmtTime(ts) {
     try { return new Date(ts).toLocaleTimeString(); } catch (e) { return ''; }
@@ -132,11 +141,13 @@
         setCount('g-trackers', c.trackers);
         setCount('g-cookies', c.cookies);
         setCount('g-banners', c.banners + (page.hidden || 0) + (page.rejected || 0));
+        shownCounts = { ads: c.ads, trackers: c.trackers, cookies: c.cookies, banners: c.banners + (page.hidden || 0) + (page.rejected || 0) };
         $('counts-note').textContent = '';
         supportNote(c.ads, page.t);
       }, function () {
         ['g-ads', 'g-trackers', 'g-cookies'].forEach(function (id) { setCount(id, null); });
         setCount('g-banners', (page.hidden || 0) + (page.rejected || 0));
+        shownCounts = { ads: null, trackers: null, cookies: null, banners: (page.hidden || 0) + (page.rejected || 0) };
         $('counts-note').textContent = 'Request counts are unavailable for a few minutes (Chrome limits how often they can be read).';
       });
     }).catch(function () {});
@@ -169,6 +180,10 @@
       degraded: degraded
     });
     $('twitch').hidden = st.key === 'not-twitch';
+    twitchFacts = { status: st.key };
+    if (state && state.tab && state.tab.stats) {
+      ['detected', 'backup', 'stripped', 'standalone', 'failures'].forEach(function (k) { twitchFacts[k] = Number(state.tab.stats[k]) || 0; });
+    }
     $('status-text').textContent = st.text;
     $('status-detail').textContent = st.detail;
     $('status-dot').className = 'dot ' + st.level;
@@ -468,6 +483,158 @@
       $('support').className = 'panel support';
       updateState(function (st) { return SP.never(st); });
     });
+  }
+
+  // ---------------------------------------------------------------- report a problem
+  // Nothing here runs before the user presses "Report". The facts are what the popup already
+  // shows; on YouTube and Twitch the player's state is read once, when the panel opens.
+  var R = ns.report;
+  var report = { open: false, kind: 'ad', video: null, text: '', link: null, copyTimer: null };
+  var KIND_IDS = R ? R.KIND_ORDER : [];
+
+  function reportFacts() {
+    var site = B.popupSite({ url: tabUrl(), enabled: settings.enabled, allowlist: blocking.allowlist });
+    var features = {};
+    ['ads', 'trackers', 'stripCookies', 'hideCookieBanners', 'autoRejectCookies', 'scriptlets', 'stripTrackingParams', 'gpc']
+      .forEach(function (k) { if (typeof blocking[k] === 'boolean') features[k] = blocking[k]; });
+    var ua = typeof navigator !== 'undefined' ? navigator : {};
+    return {
+      url: tabUrl(),
+      version: chrome.runtime.getManifest().version,
+      browser: R.browserName(ua.userAgentData, ua.userAgent),
+      mode: {
+        enabled: settings.enabled, web: site.web, on: site.on,
+        paused: site.web && SM.pausedUntil(site.hostname, modes, Date.now()) > 0,
+        light: site.web && SM.isLight(site.hostname, modes),
+        features: features
+      },
+      counts: shownCounts,
+      video: report.video,
+      twitch: twitchFacts
+    };
+  }
+
+  function reportOptions() {
+    var include = {};
+    R.FIELDS.forEach(function (k) { include[k] = !!$('rf-' + k).checked; });
+    return { kind: report.kind, note: $('report-note').value, fullUrl: !!$('rf-url').checked && include.site, include: include };
+  }
+
+  function renderReport() {
+    var r = R.buildReport(reportFacts(), reportOptions());
+    report.text = r.text;
+    report.link = R.issueLink(ns.config.repoUrl, r);
+    $('report-preview').textContent = r.text;
+    $('rf-url').disabled = !$('rf-site').checked || !B.popupSite({ url: tabUrl() }).web;
+    $('report-issue').disabled = !report.link.url;
+    $('report-hint').textContent = report.link.truncated
+      ? 'Too long for a GitHub link: the issue gets a shortened note. Copy report has the full text.'
+      : 'Open GitHub issue fills in a new issue on github.com; you decide there whether to submit it. AdBrake sends nothing itself.';
+  }
+
+  function selectKind(kind, focus) {
+    report.kind = kind;
+    KIND_IDS.forEach(function (k, i) {
+      var b = $('kind-' + k), on = k === kind;
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+      if (on) {
+        // the segments differ in width: the thumb takes the selected one's place and size
+        var seg = $('report-kinds');
+        if (seg.style && typeof b.offsetWidth === 'number') {
+          seg.style.setProperty('--seg-x', (b.offsetLeft - 2) + 'px');
+          seg.style.setProperty('--seg-w', b.offsetWidth + 'px');
+        }
+        if (focus) { try { b.focus(); } catch (e) {} }
+      }
+    });
+    renderReport();
+  }
+
+  /** The video player's state on YouTube / Twitch tabs (report.videoProbe in the page's top frame). */
+  function readVideo(site) {
+    if (!site || !activeTab || typeof activeTab.id !== 'number' || !chrome.scripting) return Promise.resolve(null);
+    var cos = ns.config.cosmetic || {};
+    return chrome.scripting.executeScript({
+      target: { tabId: activeTab.id, frameIds: [0] },
+      world: 'MAIN',
+      func: R.videoProbe,
+      args: [site, site === 'twitch' ? [].concat(cos.adVideoSelectors || []) : []]
+    }).then(function (res) {
+      return res && res[0] ? R.cleanVideo(res[0].result) : null;
+    }, function () { return null; });
+  }
+
+  /** byKeyboard: focus moves into the panel (a mouse click leaves it where it is, without a ring). */
+  function openReport(byKeyboard) {
+    if (report.open) return;
+    report.open = true;
+    var layout = $('layout');
+    var h = layout.offsetHeight;
+    var site = R.videoSite(tabUrl());
+    report.video = site ? undefined : null;
+    $('rf-video-row').hidden = !site;
+    $('rf-video-label').textContent = site === 'twitch' ? 'Twitch player state' : 'YouTube player state';
+    if ($('report').style && h) $('report').style.minHeight = h + 'px';   // the popup keeps its height
+    layout.className = layout.className.replace(/\s*reporting/g, '') + ' reporting';
+    $('report').hidden = false;
+    selectKind(report.kind, byKeyboard === true);
+    if (site) {
+      readVideo(site).then(function (v) {
+        report.video = v;
+        if (report.open) renderReport();
+      });
+    }
+  }
+
+  function closeReport() {
+    report.open = false;
+    $('report').hidden = true;
+    $('layout').className = $('layout').className.replace(/\s*reporting/g, '');
+    try { $('report-open').focus(); } catch (e) {}
+  }
+
+  if (R && ns.config && R.validRepo(ns.config.repoUrl)) {
+    $('report-open').addEventListener('click', function (e) { openReport(!!e && e.detail === 0); });
+    $('report-back').addEventListener('click', closeReport);
+    KIND_IDS.forEach(function (k, i) {
+      var b = $('kind-' + k);
+      b.addEventListener('click', function () { selectKind(k, false); });
+      b.addEventListener('keydown', function (e) {
+        var to = -1;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = (i + 1) % KIND_IDS.length;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = (i - 1 + KIND_IDS.length) % KIND_IDS.length;
+        if (to < 0) return;
+        e.preventDefault();
+        selectKind(KIND_IDS[to], true);
+      });
+    });
+    $('report-note').addEventListener('input', renderReport);
+    ['site', 'url', 'version', 'browser', 'mode', 'counts', 'video'].forEach(function (k) {
+      $('rf-' + k).addEventListener('change', renderReport);
+    });
+    $('report-copy').addEventListener('click', function () {
+      var label = $('report-copy-label');
+      navigator.clipboard.writeText(report.text).then(function () {
+        label.textContent = 'Copied ✓';
+        $('report-copy').className = 'copy-report copied';
+      }, function () {
+        label.textContent = 'Copy failed: select the text';
+        $('report-copy').className = 'copy-report';
+      }).then(function () {
+        if (report.copyTimer) clearTimeout(report.copyTimer);
+        report.copyTimer = setTimeout(function () {
+          label.textContent = 'Copy report';
+          $('report-copy').className = 'copy-report';
+        }, 1800);
+      });
+    });
+    $('report-issue').addEventListener('click', function () {
+      if (!report.link || !report.link.url) return;
+      chrome.tabs.create({ url: report.link.url }).then(function () { window.close(); }, function () {});
+    });
+  } else {
+    $('report-open').hidden = true;
   }
 
   $('version').textContent = 'v' + chrome.runtime.getManifest().version;

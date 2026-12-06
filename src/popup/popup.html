@@ -28,6 +28,8 @@
     <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M10 9v6M14 9v6"/></symbol>
     <symbol id="i-log" viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4"/><path d="M5.5 4.5h11.5l-2.5 4.25 2.5 4.25H5.5"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></symbol>
   </svg>
 
@@ -35,7 +37,10 @@
   <section class="panel main-panel" aria-label="AdBrake">
     <header class="row">
       <div class="brand"><img src="../../icons/icon128.png" alt="" width="26" height="26"><h1>AdBrake</h1><span class="muted small" id="version"></span></div>
-      <a href="#" id="open-options" class="icon-btn" title="Settings" aria-label="Settings"><svg class="ico"><use href="#i-gear"/></svg></a>
+      <div class="head-actions">
+        <button type="button" class="head-pill" id="report-open" title="Ad got through or site broken? Preview a report: nothing is sent unless you choose to"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg><span>Report</span></button>
+        <a href="#" id="open-options" class="icon-btn" title="Settings" aria-label="Settings"><svg class="ico"><use href="#i-gear"/></svg></a>
+      </div>
     </header>
 
     <div class="hero" aria-label="AdBrake on or off" role="group">
@@ -164,6 +169,49 @@
       </div>
     </div>
   </aside>
+
+  <!-- "Report a problem": replaces both panels while open. Nothing is read from the page before it
+       opens, and nothing leaves the popup unless the user presses Copy or Open GitHub issue. -->
+  <section class="panel report" id="report" aria-labelledby="report-title" hidden>
+    <div class="report-head">
+      <button type="button" class="icon-btn back-btn" id="report-back" title="Back" aria-label="Back"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div class="report-head-text">
+        <h2 id="report-title">Report a problem</h2>
+        <p class="muted report-sub">You see exactly what is shared. Nothing is sent unless you choose to.</p>
+      </div>
+    </div>
+    <div class="report-body">
+      <div class="report-form">
+        <div class="seg kinds" id="report-kinds" role="radiogroup" aria-label="What happened">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button type="button" role="radio" class="seg-btn" id="kind-ad" aria-checked="true" tabindex="0">Ad got through</button>
+          <button type="button" role="radio" class="seg-btn" id="kind-broken" aria-checked="false" tabindex="-1">Site broken</button>
+          <button type="button" role="radio" class="seg-btn" id="kind-other" aria-checked="false" tabindex="-1">Other</button>
+        </div>
+        <label class="field-label" for="report-note">What happened <span class="muted">(optional)</span></label>
+        <textarea id="report-note" class="note" rows="3" maxlength="1000" placeholder="For example: a video ad played before the episode." spellcheck="true"></textarea>
+        <fieldset class="checks">
+          <legend class="field-label">Include</legend>
+          <label class="check"><input type="checkbox" id="rf-site" checked><span>Site name</span></label>
+          <label class="check sub"><input type="checkbox" id="rf-url"><span>Full page address</span></label>
+          <label class="check"><input type="checkbox" id="rf-version" checked><span>AdBrake version</span></label>
+          <label class="check"><input type="checkbox" id="rf-browser" checked><span>Browser and version</span></label>
+          <label class="check"><input type="checkbox" id="rf-mode" checked><span>Settings for this site</span></label>
+          <label class="check"><input type="checkbox" id="rf-counts" checked><span>Counts blocked on this tab</span></label>
+          <label class="check" id="rf-video-row" hidden><input type="checkbox" id="rf-video" checked><span id="rf-video-label">Video player state</span></label>
+        </fieldset>
+      </div>
+      <div class="report-out">
+        <span class="field-label" id="report-preview-label">Preview: this exact text is copied or sent</span>
+        <pre class="preview" id="report-preview" tabindex="0" aria-labelledby="report-preview-label" aria-live="polite"></pre>
+        <div class="report-actions">
+          <button type="button" class="copy-report" id="report-copy"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg><span id="report-copy-label" aria-live="polite">Copy report</span></button>
+          <button type="button" class="primary" id="report-issue" title="Opens github.com in a new tab with this text filled in; you decide there whether to submit it">Open GitHub issue</button>
+        </div>
+        <p class="muted report-hint" id="report-hint">Open GitHub issue fills in a new issue on github.com; you decide there whether to submit it. AdBrake sends nothing itself.</p>
+      </div>
+    </div>
+  </section>
   </main>
 
   <script src="../config.js"></script>
@@ -174,6 +222,7 @@
   <script src="../shared/stats.js"></script>
   <script src="../shared/donate.js"></script>
   <script src="../shared/supportprompt.js"></script>
+  <script src="../shared/report.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

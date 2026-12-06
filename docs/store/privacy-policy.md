@@ -1,6 +1,6 @@
 # AdBrake — Privacy Policy
 
-_Last updated: 2 December 2026. Applies to AdBrake version 2.0.0 and later._
+_Last updated: 6 December 2026. Applies to AdBrake version 2.0.0 and later._
 
 **Short version: AdBrake does not collect, store on any server, sell or share any personal
 data. It has no developer-operated server.**
@@ -8,7 +8,8 @@ data. It has no developer-operated server.**
 ## What AdBrake does not do
 - No analytics, telemetry, crash reporting, advertising IDs or accounts.
 - No data about the pages you visit, your searches, your browsing history, cookies or content is
-  sent to the developer or any third party.
+  sent to the developer or any third party. The only way anything reaches the developer is a
+  problem report that you write and submit yourself (see "Report a problem" below).
 - No remote configuration: the extension's behaviour and its code come only from the installed
   package. No code is downloaded or executed from the network.
 
@@ -35,6 +36,24 @@ deletes it.
 
 AdBrake makes no other network requests. The element picker, My filters, tracking-parameter
 removal, cookie stripping and the per-site switch run entirely locally.
+
+## Report a problem (only when you use it)
+The popup has a **Report** button for "Ad got through", "Site broken" or another problem. Nothing
+is collected, stored or sent unless you press it, and even then AdBrake sends nothing itself:
+- Pressing **Report** opens a panel that shows the exact report text. You choose the kind of
+  problem, can write a note, and can untick any line; the text updates as you go and is exactly
+  what is copied or filled in.
+- The report can hold only: the site's name (the full page address only if you tick "Full page
+  address", off by default), the AdBrake version, the browser's name and version (for example
+  "Chrome 142"), this site's AdBrake settings, the blocked counts the popup shows for the tab, and
+  your note. On YouTube and Twitch tabs it can also hold the video player's state (playing,
+  paused, buffering), its error code, whether an ad is showing and the kind of stream (live,
+  video, clip, short); this is read from the page once, when you open the panel, and on Twitch
+  AdBrake's own status for the tab is added. It never holds cookies, account or user names,
+  channel or video ids, titles, page text, filter lists or browsing history.
+- **Copy report** puts the text on your clipboard. **Open GitHub issue** opens a github.com page
+  in a new tab with the text filled in; you decide there whether to submit it (that page is
+  GitHub's, under GitHub's privacy policy). Closing the panel discards the text; nothing is kept.
 
 ## What the permissions are used for
 AdBrake asks for access to all websites so its blocking and hiding rules can apply on every

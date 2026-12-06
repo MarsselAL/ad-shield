@@ -14,7 +14,7 @@ See `review-risks.md` risk 1 about "single purpose".)
 |---|---|
 | `declarativeNetRequest` | Core function: static rulesets built from EasyList/EasyPrivacy block ad and tracker requests, strip third-party cookies, and remove tracking parameters; one dynamic rule implements the user's per-site allowlist and updated filter lists are installed as dynamic rules. |
 | `declarativeNetRequestFeedback` | Used only to call `getMatchedRules` once when the popup opens, to show the user how many ads, trackers and cookie banners were blocked on the current tab, and for the toolbar badge count. No matches are logged or sent anywhere. |
-| `scripting` | Registers and injects the extension's own bundled content: element-hiding CSS, the site-specific hiding injected per site, the user's own hiding filters, the element picker (only when the user clicks "Hide an element"), and the bundled page scripts that remove ad data on YouTube. No remote code is injected. |
+| `scripting` | Registers and injects the extension's own bundled content: element-hiding CSS, the site-specific hiding injected per site, the user's own hiding filters, the element picker (only when the user clicks "Hide an element"), the bundled page scripts that remove ad data on YouTube, and, only when the user opens the popup's "Report a problem" panel on a YouTube or Twitch tab, one bundled function that reads the video player's state (playing / paused, error code, whether an ad is showing, live or not) for the report the user previews. No remote code is injected. |
 | `storage` | Saves the user's settings, per-site allowlist, own filters, counters and the downloaded filter lists locally (`chrome.storage.local` / `session`). Nothing is synced or sent. |
 | `unlimitedStorage` | The updated EasyList/EasyPrivacy/cookie-list rules and site-specific hiding data stored locally are several megabytes, above the default `storage.local` quota. |
 | `alarms` | One weekly alarm that triggers the filter-list update (and a one-off check shortly after install/start). No alarm exists while "Update filter lists automatically" is off. |
@@ -44,6 +44,12 @@ loaded from the extension author's servers. Worth knowing in case of a question.
 **Tick none of them**: AdBrake does not collect any of: personally identifiable information,
 health, financial and payment info, authentication information, personal communications,
 location, web history, user activity, website content.
+
+"Report a problem" in the popup does not change this: nothing is collected or sent unless the user
+presses Report, previews the text (each line can be removed) and then presses "Copy report"
+(clipboard) or "Open GitHub issue" (a github.com page opens in a new tab with the text filled in;
+the user decides there whether to submit it). The extension makes no network request for it and
+stores nothing. "No telemetry" stays true.
 
 Reasoning on the two borderline ones: *Web history / Website content*: the extension processes
 URLs and page elements locally to decide what to block, but does not collect (transmit or store

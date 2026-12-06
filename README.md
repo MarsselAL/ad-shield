@@ -267,7 +267,7 @@ Every permission in `manifest.json`, why AdBrake needs it, and what it does **no
 |---|---|---|
 | `declarativeNetRequest` | Chrome's built-in rule engine: the packaged rulesets in `rules/` block ad and tracker requests, strip third-party tracker cookies, remove tracking parameters and send the `Sec-GPC` header; one dynamic rule holds your per-site allowlist; updated filter lists are installed as dynamic rules. | Chrome applies the rules itself. AdBrake does not see, log or keep the requests your pages make. |
 | `declarativeNetRequestFeedback` | When you open the popup, one `getMatchedRules` call for the current tab gives the "ads / trackers / cookie banners blocked" counts; also the toolbar badge count. | No log of matched requests is kept or sent. It is not called in the background. |
-| `scripting` | Registers and injects AdBrake's own packaged files: element-hiding CSS, a site's hiding CSS and your "My filters", the element picker (only when you click "Hide element"), the YouTube page scripts, autoconsent (only if auto-reject is on) and autoconsent's packaged helper functions. | Never injects code from the network: every script it runs is in the package (see Privacy). The few results it reads back (the element you picked, autoconsent's yes/no checks for a consent pop-up) stay in the extension. |
+| `scripting` | Registers and injects AdBrake's own packaged files: element-hiding CSS, a site's hiding CSS and your "My filters", the element picker (only when you click "Hide element"), the YouTube page scripts, the video-player check of "Report a problem" (only when you open it on a YouTube or Twitch tab), autoconsent (only if auto-reject is on) and autoconsent's packaged helper functions. | Never injects code from the network: every script it runs is in the package (see Privacy). The few results it reads back (the element you picked, autoconsent's yes/no checks for a consent pop-up) stay in the extension. |
 | `storage` | Settings, allowlist, "My filters", counters and the downloaded filter lists, in `chrome.storage.local` / `session` on your computer. | Not synced (no `storage.sync`), never sent anywhere. Removing AdBrake deletes it. |
 | `unlimitedStorage` | The weekly-updated filter rules and site hiding data are several megabytes, more than the default storage quota. | Nothing else is stored; no files outside the browser profile. |
 | `alarms` | Two alarms only, both in `src/background/updater.js`: the weekly filter-list update and a one-off check shortly after start. | No alarm exists while "Update filter lists automatically" is off. Nothing else is scheduled or delayed. |
@@ -315,6 +315,12 @@ requests itself); on Twitch tabs the Twitch count replaces it once a video ad wa
     as another player type ("backup stream"), sent from the Twitch page like the player's own.
 - The element picker, "My filters" and the tracking-parameter removal are fully local (no
   requests; tracking parameters are removed by a browser rule before the page loads).
+- **Report a problem** (popup, "Report"): only when you press it. The panel shows the exact
+  text: kind of problem, your note, the site's name (full address only if you tick it), AdBrake
+  and browser versions, this site's settings, the tab's blocked counts and, on YouTube and Twitch,
+  the video player's state (read once when the panel opens). Untick any line. "Copy report" puts
+  it on the clipboard; "Open GitHub issue" opens a github.com page with it filled in, which you
+  submit yourself. AdBrake makes no request for it and stores nothing.
 - Stored on your computer only (`chrome.storage`): settings, the allowlist, "My filters",
   counters, downloaded lists, and, for the occasional support note, the install date, a running
   "ads blocked" total and the tab, address and load time of the last page where you opened the
