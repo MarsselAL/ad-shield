@@ -14,6 +14,9 @@
  *              exclusions) and listSite/00 .. listSite/7f (blocking.splitSite shards), so a page
  *              reads one small key. Up to 2.0.3 it was the whole object ({ v: 1, ... }), which is
  *              still read (legacySite) until the next update replaces it.
+ *   listsInstalling  { at } written just before an install and removed after it: found at
+ *              start-up (the worker was killed mid-install), it sends the lists back to the
+ *              packaged ones (storedStateError), as does stored list state that is inconsistent.
  */
 (function (root) {
   'use strict';
@@ -37,6 +40,14 @@
   var TIMEOUT_MS = 60000;
   var ALLOW_ID_BASE = 500000;
   var SAFE_ACTIONS = { block: true, allow: true, allowAllRequests: true, upgradeScheme: true };
+  // Hardening of what an update may store and install (all or nothing, like the other checks).
+  var RULE_ACTIONS = { block: true, allow: true, allowAllRequests: true }; // what filterlist.js emits
+  var MAX_RULES_PER_LIST = 30000;     // Chrome's whole dynamic budget; the fresh list must fit in it
+  var MAX_SITE_BYTES = 8 * 1024 * 1024; // site cosmetic data as JSON (packaged: about 1.3 MB)
+  var UPDATE_DEADLINE_MS = 3 * 60 * 1000; // downloads + conversion + install, all three lists
+  var INSTALLING_KEY = 'listsInstalling'; // { at } while an install runs (a worker killed mid-install leaves it)
+  var SITE_MAP_KEYS = ['ads', 'cookies', 'exceptions'];
+  var SITE_LIST_KEYS = ['genericExceptionHosts', 'generichide', 'elemhide', 'genericFullHosts'];
 
   /** "202611140001" | "2026-11-12 20:50 UTC" | "14 Nov 2026 00:01 UTC" -> epoch ms (UTC) or null. */
   function parseVersion(v) {
@@ -123,6 +134,86 @@
       if (typeof r.id !== 'number' || r.id < 1 || r.id >= 2 * ALLOW_ID_BASE) throw new Error('rule id out of range: ' + r.id);
       return { id: base + r.id, priority: r.priority, action: r.action, condition: r.condition };
     });
+  }
+
+  function isPlainObject(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
+
+  /**
+   * Schema check of converted dynamic rules before they reach DNR or storage.
+   * byFeature: { feature: [rules] }, bases: blocking.DYNAMIC_BASES, span: blocking.DYNAMIC_SPAN.
+   * Every rule: a plain object with an integer id inside its feature's range, a known action
+   * type, a condition object and an integer priority >= 1 when present. Returns an error or null.
+   */
+  function rulesError(byFeature, bases, span) {
+    if (!isPlainObject(byFeature)) return 'rules are not an object';
+    var feats = Object.keys(byFeature);
+    for (var i = 0; i < feats.length; i++) {
+      var f = feats[i], base = bases[f], list = byFeature[f];
+      if (typeof base !== 'number') return 'unknown rule category ' + f;
+      if (!Array.isArray(list)) return f + ': rules are not a list';
+      if (list.length > MAX_RULES_PER_LIST) return f + ': ' + list.length + ' rules (max ' + MAX_RULES_PER_LIST + ')';
+      var seen = {};
+      for (var j = 0; j < list.length; j++) {
+        var r = list[j];
+        if (!isPlainObject(r)) return f + ': rule ' + j + ' is not an object';
+        if (typeof r.id !== 'number' || Math.floor(r.id) !== r.id || r.id <= base || r.id >= base + span) return f + ': rule id out of range: ' + r.id;
+        if (seen[r.id]) return f + ': duplicate rule id ' + r.id;
+        seen[r.id] = true;
+        if (!isPlainObject(r.action) || !RULE_ACTIONS[r.action.type]) return f + ': rule ' + r.id + ' has an unknown action';
+        if (!isPlainObject(r.condition)) return f + ': rule ' + r.id + ' has no condition';
+        if (r.priority !== undefined && (typeof r.priority !== 'number' || Math.floor(r.priority) !== r.priority || r.priority < 1)) return f + ': rule ' + r.id + ' has a bad priority';
+      }
+    }
+    return null;
+  }
+
+  function stringList(v) {
+    if (!Array.isArray(v)) return false;
+    for (var i = 0; i < v.length; i++) if (typeof v[i] !== 'string') return false;
+    return true;
+  }
+
+  /**
+   * Shape check of site cosmetic data (filterlist.convertLists().site after
+   * addPackagedGenericExceptions) and its size as JSON. Returns an error or null.
+   */
+  function siteError(site) {
+    if (!isPlainObject(site)) return 'site data is not an object';
+    if (site.v !== 1) return 'site data has an unknown version';
+    for (var i = 0; i < SITE_MAP_KEYS.length; i++) {
+      var m = site[SITE_MAP_KEYS[i]];
+      if (!isPlainObject(m)) return 'site data: ' + SITE_MAP_KEYS[i] + ' is not an object';
+      var hosts = Object.keys(m);
+      for (var j = 0; j < hosts.length; j++) {
+        if (!stringList(m[hosts[j]])) return 'site data: ' + SITE_MAP_KEYS[i] + '[' + hosts[j] + '] is not a list of selectors';
+      }
+    }
+    for (var k = 0; k < SITE_LIST_KEYS.length; k++) {
+      if (!stringList(site[SITE_LIST_KEYS[k]])) return 'site data: ' + SITE_LIST_KEYS[k] + ' is not a list of hosts';
+    }
+    var n = JSON.stringify(site).length;
+    if (n > MAX_SITE_BYTES) return 'site data is ' + n + ' bytes (max ' + MAX_SITE_BYTES + ')';
+    return null;
+  }
+
+  /**
+   * Stored list state that cannot be in use as it is (an install cut short, or corrupt storage):
+   * returns the reason, or null when it is consistent. r: chrome.storage.local items for
+   * META_KEY, RULES_KEY, SITE_KEY and INSTALLING_KEY.
+   */
+  function storedStateError(r) {
+    if (r[INSTALLING_KEY] !== undefined) return 'an update was interrupted';
+    var meta = r[META_KEY], rules = r[RULES_KEY], site = r[SITE_KEY];
+    if (meta !== undefined && !isPlainObject(meta)) return 'list metadata is corrupt';
+    if (isUpdated(meta)) {
+      if (!isPlainObject(rules)) return 'updated list rules are missing';
+      var feats = Object.keys(rules);
+      for (var i = 0; i < feats.length; i++) if (!Array.isArray(rules[feats[i]])) return 'updated list rules are corrupt';
+      if (!isPlainObject(site) || (site.v !== 1 && site.v !== 2)) return 'updated site data is missing';
+      return null;
+    }
+    if (rules !== undefined || site !== undefined) return 'list data is left over from an update';
+    return null;
   }
 
   /** Rule limits from chrome.declarativeNetRequest (Chrome 121+ constants, older fallbacks). */
@@ -289,6 +380,13 @@
     MIN_RULE_RATIO: MIN_RULE_RATIO,
     MAX_BYTES: MAX_BYTES,
     TIMEOUT_MS: TIMEOUT_MS,
+    MAX_RULES_PER_LIST: MAX_RULES_PER_LIST,
+    MAX_SITE_BYTES: MAX_SITE_BYTES,
+    UPDATE_DEADLINE_MS: UPDATE_DEADLINE_MS,
+    INSTALLING_KEY: INSTALLING_KEY,
+    rulesError: rulesError,
+    siteError: siteError,
+    storedStateError: storedStateError,
     parseVersion: parseVersion,
     compareVersions: compareVersions,
     packagedLists: packagedLists,

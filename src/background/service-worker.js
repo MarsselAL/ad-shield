@@ -13,8 +13,12 @@
  * No polling. Network requests: only updater.js, which downloads the three public filter lists
  * (https://easylist.to/easylist/easylist.txt, https://easylist.to/easylist/easyprivacy.txt,
  * https://secure.fanboy.co.nz/fanboy-cookiemonster.txt) weekly via chrome.alarms while
- * "Update filter lists automatically" is on, or when "Update now" is pressed on the options page.
- * Nothing is sent: no telemetry, no remote config.
+ * "Update filter lists automatically" is on, or when "Update now" is pressed on the options page;
+ * and hotfix.js, which GETs two signed data files (config.hotfix.revokeUrl, then config.hotfix.url;
+ * docs/HOTFIX.md) every config.hotfix.checkHours under the same switch. Both URLs are placeholders
+ * on the reserved .invalid TLD for now, so the hotfix channel is off and requests nothing.
+ * The hotfix files can only adjust data of features already in the package (no code).
+ * Nothing is sent: no telemetry.
  */
 /* global importScripts, chrome */
 importScripts('/src/config.js', '/src/shared/settings.js', '/src/shared/logger.js', '/src/shared/stats.js',
@@ -26,8 +30,8 @@ try {
 } catch (e) {
   console.warn('[TAS] autoconsent library not loaded', e && e.message);
 }
-importScripts('/src/shared/blocking.js', '/src/shared/userfilters.js', '/src/shared/sitemodes.js', '/src/shared/requestlog.js', '/src/shared/filterlist.js', '/src/shared/lists.js', '/src/background/general.js',
-  '/src/background/updater.js', '/src/background/requestlog.js');
+importScripts('/src/shared/blocking.js', '/src/shared/userfilters.js', '/src/shared/sitemodes.js', '/src/shared/requestlog.js', '/src/shared/filterlist.js', '/src/shared/lists.js', '/src/shared/hotfix.js', '/src/background/general.js',
+  '/src/background/updater.js', '/src/background/hotfix.js', '/src/background/requestlog.js');
 
 (function () {
   'use strict';

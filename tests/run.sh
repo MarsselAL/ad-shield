@@ -4,7 +4,8 @@
 # then runs tests/test_rules.py (filter converter + every generated DNR rule against the schema),
 # tests/test_package.py (the shareable zip: INSTALL.txt in, development files out), tests/test_qr.py
 # (the support QR codes match src/shared/donate.js), tests/test_startup_bench.py (statistics of
-# tools/startup_bench.py), tests/test_popup_layout.py (the popup rendered
+# tools/startup_bench.py), tests/test_hotfix_crypto.py (real Ed25519 round trip of the hotfix
+# channel with node; skipped without node), tests/test_popup_layout.py (the popup rendered
 # in headless Chrome: nothing scrolls or is cut off, every support view reachable; skipped without
 # Google Chrome), tests/test_picker_live.py (the element picker in headless Chrome: untrusted
 # events and a covering overlay save nothing, zap mode; skipped without Google Chrome) and
@@ -30,7 +31,7 @@ for t in tests/*.test.js; do
   fi
 done
 
-for py in tests/test_rules.py tests/test_package.py tests/test_qr.py tests/test_startup_bench.py tests/test_popup_layout.py tests/test_picker_live.py; do
+for py in tests/test_rules.py tests/test_package.py tests/test_qr.py tests/test_startup_bench.py tests/test_hotfix_crypto.py tests/test_popup_layout.py tests/test_picker_live.py; do
   echo "== $py"
   files=$((files + 1))
   out="$(python3 -I "$py" 2>&1)"; code=$?
