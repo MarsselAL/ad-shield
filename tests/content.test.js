@@ -125,6 +125,17 @@ test('bridge: settings go to the page only once storage answered; off = no toast
 
     env.toBridge(cfg, { type: 'event', name: 'ad-blocked-backup', data: { channel: 'c' } });
     assert.equal(player.children.length, 1, 'toast shown while enabled');
+    // The toast is a host element with a closed shadow root: the page cannot read or restyle it.
+    var toastHost = player.children[0];
+    assert.ok(toastHost.shadowForTest, 'toast lives in a shadow root');
+    assert.equal(toastHost.shadowForTest.mode, 'closed');
+    assert.equal(toastHost.shadowRoot, null, 'not reachable through host.shadowRoot');
+    assert.equal(toastHost.textContent, '', 'no text in the page DOM');
+    var box = toastHost.shadowForTest.children[0];
+    assert.equal(box.textContent, ns.stats.toastText('ad-blocked-backup'), 'text set with textContent inside the shadow root');
+    assert.equal(box.getAttribute('role'), 'status');
+    assert.equal(box.style.opacity, '1', 'visible');
+    assert.equal(box.style.position, 'absolute', 'inside the player container');
     var sentBefore = env.sentToBackground.length;
     assert.ok(env.sentToBackground.some(function (m) { return m.type === 'tab-event' && m.name === 'ad-blocked-backup'; }));
 

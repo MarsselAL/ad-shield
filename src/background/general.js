@@ -1,6 +1,7 @@
 /*
  * Background part of the general (all-sites) blocker. Loaded by service-worker.js with
- * importScripts after config.js, settings.js, logger.js, blocking.js, lists.js and the vendored
+ * importScripts after config.js, settings.js, logger.js, blocking.js, userfilters.js,
+ * pickertoken.js, sitemodes.js, lists.js and the vendored
  * autoconsent library (vendor/autoconsent/autoconsent.cjs.js via autoconsent-shim.js).
  *
  *  - owns every declarativeNetRequest change of the general blocker, in one queue (syncDnr):
@@ -17,7 +18,8 @@
  *    (chrome.storage.local "userFilters", src/shared/userfilters.js), and counts "banner hidden"
  *    / autoconsent opt-outs per page;
  *  - saves a selector from the element picker (src/content/picker.js, message as-picker-save)
- *    and applies it to the tab at once;
+ *    and applies it to the tab at once, only with the one-time token the popup stored in
+ *    chrome.storage.session for that tab and document (src/shared/pickertoken.js);
  *  - per-site modes from the popup (chrome.storage.local "siteModes", src/shared/sitemodes.js):
  *    the adblock-wall sites' allowAllRequests rule (id 2, next to the allowlist rule, same atomic
  *    update), and the end of "Pause 1 hour" (alarm "as-unpause": the site leaves the allowlist);
@@ -36,6 +38,7 @@
   var S = ns.settings;
   var B = ns.blocking;
   var U = ns.userFilters;
+  var PT = ns.pickerToken;
   var SM = ns.siteModes;
   var L = ns.lists;
   var lib = self.module && self.module.exports;
@@ -434,29 +437,51 @@
   }
 
   // ---------------------------------------------------------------- element picker
+  function urlHost(u) {
+    var m = /^https?:\/\/([^/:?#]+)/i.exec(String(u || ''));
+    return m ? m[1] : '';
+  }
+
   /**
-   * as-picker-save { selector } from src/content/picker.js (top frame of a web page). The site
-   * is taken from the sender's tab URL, not from the message. The selector gets the conservative
-   * syntax check (the picker already ran querySelectorAll on it), is stored under
-   * siteKey(host) and inserted into the tab at once. Resolves { ok, error }.
+   * as-picker-save { selector, token } from src/content/picker.js (top frame of a web page).
+   * The token must be the one-time secret the popup stored in chrome.storage.session under
+   * pickerToken.key(tabId) when the user opened the picker (src/shared/pickertoken.js: same
+   * token, not expired, frameId 0, same documentId); otherwise nothing is saved. The site is
+   * taken from the sending frame's own URL (sender.url), not from the message nor the tab's URL
+   * (a navigation racing the message cannot file the selector under another site). The selector
+   * gets the conservative syntax check (the picker already ran querySelectorAll on it), is
+   * stored under siteKey(host) and inserted into the tab at once; the token is then removed
+   * (single use; a refused selector keeps it so the user can fix it and retry).
+   * Resolves { ok, error }.
    */
   function onPickerSave(msg, sender, sendResponse) {
     var tabId = sender.tab.id;
-    var host = B.siteKey(topHost(sender));
-    if ((sender.frameId || 0) !== 0 || !host) { sendResponse({ ok: false, error: 'Not a web page.' }); return false; }
+    var pageHost = urlHost(sender.url);
+    var host = B.siteKey(pageHost);
+    if (sender.frameId !== 0 || !host) { sendResponse({ ok: false, error: 'Not a web page.' }); return false; }
     var sel = typeof msg.selector === 'string' ? msg.selector.trim() : '';
+    var tokenKey = PT.key(tabId);
     enqueue(function () {
-      return chrome.storage.local.get(U.STORAGE_KEY).then(function (r) {
-        var res = U.add(r[U.STORAGE_KEY], host, sel);
-        if (!res.ok) return { ok: false, error: res.error };
-        var o = {};
-        o[U.STORAGE_KEY] = res.value;
-        return chrome.storage.local.set(o).then(function () { return { ok: true, error: null }; });
+      return chrome.storage.session.get(tokenKey).then(function (t) {
+        var why = PT.check(t[tokenKey], msg.token, sender, Date.now());
+        if (why) {
+          log.debug('picker save refused:', why);
+          return { ok: false, error: PT.REFUSED };
+        }
+        return chrome.storage.local.get(U.STORAGE_KEY).then(function (r) {
+          var res = U.add(r[U.STORAGE_KEY], host, sel);
+          if (!res.ok) return { ok: false, error: res.error };
+          var o = {};
+          o[U.STORAGE_KEY] = res.value;
+          return chrome.storage.local.set(o).then(function () {
+            return chrome.storage.session.remove(tokenKey).then(null, function () {});
+          }).then(function () { return { ok: true, error: null }; });
+        });
       });
     }).then(function (res) {
       if (!res.ok) return res;
       return readState().then(function (st) {
-        if (!st.settings.enabled || allowedHere(sender)) return res;
+        if (!st.settings.enabled || B.isAllowlisted(pageHost, st.blocking.allowlist)) return res;
         return chrome.scripting.insertCSS({ target: { tabId: tabId, frameIds: [0] }, css: sel + '{display:none!important}', origin: 'USER' })
           .then(function () { return res; }, function () { return res; });
       });
@@ -588,7 +613,7 @@
     else if (area === 'local' && changes[U.STORAGE_KEY]) enqueue(function () { return readState().then(syncScripts); });
   });
   chrome.tabs.onRemoved.addListener(function (tabId) {
-    enqueue(function () { return chrome.storage.session.remove(pageKey(tabId)); });
+    enqueue(function () { return chrome.storage.session.remove([pageKey(tabId), PT.key(tabId)]); });
   });
   if (chrome.alarms) {
     chrome.alarms.onAlarm.addListener(function (alarm) {

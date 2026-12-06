@@ -4,7 +4,10 @@
  * src/shared/selector.js and src/shared/pickerguard.js before it: chrome.scripting.executeScript,
  * ISOLATED world, top frame. Nothing of it runs on pages where the user did not click the button.
  * The popup sets globalThis.__as_picker_mode__ = 'zap' (same isolated world, a func injected just
- * before) for the zapper; the page cannot read or set it.
+ * before) for the zapper; the page cannot read or set it. In pick mode the same func sets
+ * globalThis.__as_picker_token__, a one-time secret (src/shared/pickertoken.js) that the popup
+ * also stored in chrome.storage.session for this tab and document; picker.js reads both once,
+ * deletes them, and sends the token with the save. The background saves nothing without it.
  *
  * UI: one <as-picker> element on <html>, fixed, full-viewport, max z-index, pointer-events none,
  * styled inline with !important (page CSS cannot hide or restyle it), with a CLOSED shadow root
@@ -15,7 +18,7 @@
  *  - The panel shows the generated selector (editable), "Wider" / "Narrower" (parent / back
  *    towards the picked element), and a live preview: every match is hidden with an inline
  *    style while the picker is open, and the count is shown.
- *  - "Hide" (or Enter) sends {type: 'as-picker-save', selector} to the background, which stores
+ *  - "Hide" (or Enter) sends {type: 'as-picker-save', selector, token} to the background, which stores
  *    it in "My filters" for this site and inserts the CSS into the tab. "Cancel" / Esc quits and
  *    restores everything the preview hid.
  * Running it again while it is open restarts it.
@@ -27,7 +30,9 @@
  *    is fully visible and unaltered (nothing over it, no opacity / filter / transform), and once
  *    the panel has been unchanged for pickerGuard.SETTLE_MS;
  *  - the selector goes to the background via chrome.runtime.sendMessage only (never postMessage),
- *    where it gets src/shared/userfilters.js's strict check; the site comes from the sender's tab;
+ *    where it gets src/shared/userfilters.js's strict check; the site comes from the sender
+ *    frame's own URL; the save needs the popup's one-time token (src/shared/pickertoken.js), so
+ *    no other content script can file a selector without the user opening the picker;
  *  - all text is set with textContent; nothing from the page is ever parsed as HTML.
  */
 (function (root) {
@@ -40,6 +45,9 @@
   if (root.__as_picker__) root.__as_picker__.quit();
   var zap = root.__as_picker_mode__ === 'zap';
   try { delete root.__as_picker_mode__; } catch (e) { root.__as_picker_mode__ = undefined; }
+  // One-time save secret from the popup (src/shared/pickertoken.js); read once, then gone.
+  var token = typeof root.__as_picker_token__ === 'string' ? root.__as_picker_token__ : '';
+  try { delete root.__as_picker_token__; } catch (e) { root.__as_picker_token__ = undefined; }
 
   var Z = '2147483647';
   var host = doc.createElement('as-picker');
@@ -207,7 +215,7 @@
     info.textContent = 'Saving…';
     var sent;
     try {
-      sent = chrome.runtime.sendMessage({ type: 'as-picker-save', selector: selector });
+      sent = chrome.runtime.sendMessage({ type: 'as-picker-save', selector: selector, token: token });
     } catch (e) {
       sent = Promise.reject(e);
     }

@@ -215,10 +215,46 @@ def main():
         check(names == want, "popup.js must inject exactly %s, got %s" % (want, names))
         for f in names:
             exists(f, "element picker file")
-    for f in ("src/content/picker.js", "src/shared/selector.js", "src/shared/pickerguard.js", "src/shared/userfilters.js"):
+    for f in ("src/content/picker.js", "src/shared/selector.js", "src/shared/pickerguard.js", "src/shared/pickertoken.js",
+              "src/shared/userfilters.js"):
         p = exists(f, "element picker / My filters source")
         if os.path.isfile(p):
             check(not re.search(r"https?://[A-Za-z0-9]", open(p, encoding="utf-8").read()), "%s must not contain URLs" % f)
+    # Picker save secret (src/shared/pickertoken.js): kept in chrome.storage.session, which stays
+    # closed to content scripts only while nobody calls setAccessLevel.
+    for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "src")):
+        for name in files:
+            if name.endswith((".js", ".html")):
+                fp = os.path.join(dirpath, name)
+                check("setAccessLevel" not in open(fp, encoding="utf-8").read(),
+                      "%s must not call storage.session.setAccessLevel (the picker token must stay out of content scripts' reach)"
+                      % os.path.relpath(fp, ROOT))
+    if os.path.isfile(pop):
+        psrc = open(pop, encoding="utf-8").read()
+        sp = re.search(r"\n  function startPicker\(mode\) \{\n(.*?)\n  \}\n", psrc, re.S)
+        check(sp is not None, "popup.js must define startPicker(mode)")
+        body = sp.group(1) if sp else ""
+        stores = re.findall(r"chrome\.storage\.(\w+)\.(?:set|get|remove)\(", body)
+        check(stores == ["session"], "popup.js startPicker must store the picker token in chrome.storage.session only, got %s" % stores)
+        check("PT.key(tabId)" in body and "crypto.getRandomValues(new Uint8Array(16))" in body and "documentId" in body,
+              "popup.js startPicker must store a 16-byte random token bound to the documentId under pickerToken.key(tabId)")
+        check(len(re.findall(r"PT\.key\(", psrc)) == 1, "popup.js must touch the picker token only in startPicker")
+        check("../shared/pickertoken.js" in open(os.path.join(ROOT, "src", "popup", "popup.html"), encoding="utf-8").read(),
+              "popup.html must load src/shared/pickertoken.js")
+    gen = os.path.join(ROOT, "src", "background", "general.js")
+    if os.path.isfile(gen):
+        gsrc = open(gen, encoding="utf-8").read()
+        for line in gsrc.splitlines():
+            if "tokenKey" in line and "storage." in line:
+                check("chrome.storage.session." in line and "storage.local" not in line,
+                      "general.js must read the picker token from chrome.storage.session only: " + line.strip())
+        check("PT.check(" in gsrc, "general.js must check the picker token before saving")
+    sw = os.path.join(ROOT, "src", "background", "service-worker.js")
+    if os.path.isfile(sw):
+        swsrc = open(sw, encoding="utf-8").read()
+        check(swsrc.find("'/src/shared/pickertoken.js'") != -1
+              and swsrc.find("'/src/shared/pickertoken.js'") < swsrc.find("'/src/background/general.js'"),
+              "service-worker.js must importScripts src/shared/pickertoken.js before general.js")
     sl_rules = load_json("rules/scriptlets.json")
     check(isinstance(sl_rules, dict) and sl_rules.get("version") == 1, "rules/scriptlets.json must have version 1")
     for f in ("src/scriptlets/lib.js", "src/scriptlets/runner.js"):
