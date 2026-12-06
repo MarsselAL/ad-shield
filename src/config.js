@@ -352,7 +352,23 @@
     },
 
     // Badge colour (our choice).
-    badgeColor: '#6b46c1'
+    badgeColor: '#6b46c1',
+
+    // Signed hotfix channel (docs/HOTFIX.md, src/background/hotfix.js, src/shared/hotfix.js).
+    // Data only: a signed file may adjust parameters of features already in the package, never
+    // add code. url / revokeUrl are PLACEHOLDERS on the reserved .invalid TLD: while either host
+    // ends in .invalid the channel is off and nothing is fetched. publicKeys: key id -> base64
+    // raw 32-byte Ed25519 public key (tools/hotfix_sign.mjs keygen; the private key never enters
+    // the repo). checkHours: how often the two files are fetched (chrome.alarms), only while the
+    // extension is on and "Update filter lists automatically" is on.
+    hotfix: {
+      url: 'https://hotfix.invalid/adbrake/hotfix.json',
+      revokeUrl: 'https://hotfix.invalid/adbrake/revoke.json',
+      publicKeys: {
+        'ed1-b976e291aaf7': 'v4byOwwOIahlrracXPYRRVTnuOz07FrutRaoKCv6La4='
+      },
+      checkHours: 6
+    }
   };
 
   (function deepFreeze(o) {

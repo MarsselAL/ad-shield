@@ -622,5 +622,6 @@
   }
 
   apply();
-  ns.general = { apply: apply, installLists: installLists, resetLists: resetLists, refreshSiteHosts: refreshSiteHosts };
+  // enqueue: the one DNR queue, also used by hotfix.js for its own rule range (src/shared/hotfix.js).
+  ns.general = { apply: apply, installLists: installLists, resetLists: resetLists, refreshSiteHosts: refreshSiteHosts, enqueue: enqueue };
 })();

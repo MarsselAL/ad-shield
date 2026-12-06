@@ -10,7 +10,7 @@ var FILES = [
   'src/content/cosmetic.js', 'src/content/bridge.js',
   'src/background/service-worker.js', 'src/popup/popup.js', 'src/options/options.js',
   'src/shared/blocking.js', 'src/background/general.js', 'src/background/autoconsent-shim.js', 'src/content/general.js',
-  'src/shared/filterlist.js', 'src/shared/lists.js', 'src/background/updater.js',
+  'src/shared/filterlist.js', 'src/shared/lists.js', 'src/background/updater.js', 'src/shared/hotfix.js', 'src/background/hotfix.js',
   'src/scriptlets/lib.js', 'src/scriptlets/runner.js', 'build/scriptlets-main.js',
   'src/shared/selector.js', 'src/shared/pickerguard.js', 'src/shared/pickertoken.js', 'src/shared/userfilters.js', 'src/content/picker.js', 'src/content/gpc.js', 'src/shared/donate.js', 'src/shared/supportprompt.js',
   'src/content/clickguard.js', 'src/shared/sitemodes.js', 'src/shared/requestlog.js',

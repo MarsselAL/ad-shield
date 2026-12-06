@@ -3,3 +3,5 @@ results/
 dist/
 .claude/
 _metadata/
+keys/
+*.pem

@@ -53,7 +53,8 @@ limit (1,000) and the ruleset count limits.
 | `src/shared/lists.js` | service worker, options, tests | Pure decisions of the list update: list URLs, version parsing (`202611140001`, `2026-11-12 20:50 UTC`, `14 Nov 2026 00:01 UTC`), sanity checks, all-or-nothing decision, dynamic ids, limits, `isDue`, `shouldRevert`, status rows. |
 | `src/background/general.js` | service worker | Owns every DNR change of the general blocker in one queue (`syncDnr`): `updateEnabledRulesets` for the general rulesets, one dynamic `allowAllRequests` rule (id 1, priority 100) for the allowlist, the dynamic rules of updated lists; `registerContentScripts` (skipped when the stored plan signature is unchanged). Handles `as-page` (inject site CSS with `insertCSS`, `origin: 'USER'`), `as-banner`, and autoconsent's messages. Site cosmetic data: the host's shard from `chrome.storage.local` (`listSite` marker `{v: 2}`, `listSite/<shard>`; the index in `listSite/index`) when updated lists are installed, else `rules/cosmetic/site/<shard>.json` (`site/index.json` for the content-script exclusions); a whole `{v: 1}` object stored by 2.0.3 or older is still read (its exception hosts get the whole generic list) until the next update; other data is loaded from the package with `fetch(chrome.runtime.getURL(...))`. `installLists` / `resetLists` are the updater's entry points into the queue. |
 | `src/surrogates/*.js` | page (loaded as the blocked `<script>`'s response) | Stand-ins served by the surrogate rulesets, the only `web_accessible_resources` (`matches` `<all_urls>`). `use_dynamic_url` is not set: Chrome's web-accessible check then accepts only the per-session GUID host, but DNR `extensionPath` redirects go to the static extension id, so the scripts would fail to load. The cost: a page can probe these paths to see that AdBrake is installed. `ga.js` and `gpt.js` are DuckDuckGo's tracker-surrogates (Apache-2.0, headers kept, `gpt.js` with a one-line guard; licence in `LICENSE-duckduckgo.md`); `analytics.js`, `gtm.js`, `adsbygoogle.js`, `ima3.js` and `noop.js` are our own (DuckDuckGo's versions of the first three and of `google-ima.js` are MPL-2.0 code from Mozilla / uBlock Origin, so not copied). No requests (`tests/validate_manifest.py` checks). `tests/surrogates.test.js` runs each on a fake `window`. |
-| `src/background/updater.js` | service worker | Weekly list update (below). The only code that makes network requests. |
+| `src/background/updater.js` | service worker | Weekly list update (below). With `hotfix.js`, the only code that makes network requests. |
+| `src/shared/hotfix.js`, `src/background/hotfix.js` | service worker, tests, `tools/hotfix_sign.mjs` | Signed hotfix channel (data only, Ed25519, seq / expiry / revoke / kill switch): see `docs/HOTFIX.md`. Off while `config.hotfix.url` is the `.invalid` placeholder. Only the `networkRules` patch is applied (dynamic block rules, ids 4,000,001..4,000,999, YouTube / Twitch hosts only); the other patch types are validated and stored, not yet consumed. |
 | `src/background/autoconsent-shim.js` + `vendor/autoconsent/autoconsent.cjs.js` | service worker | `module`/`exports` objects so the unmodified CommonJS build loads with `importScripts`; `general.js` uses its `evalSnippets` and `filterCompactRules`. A load failure only disables auto-reject. |
 | `src/scriptlets/lib.js`, `src/scriptlets/runner.js` -> `build/scriptlets-main.js` | MAIN, all frames, document_start, YouTube hosts only | Our scriptlets (section below). |
 | `src/content/clickguard.js` | ISOLATED, all frames, document_start, Ads on | Pop-under click guard (`as-clickguard` below). Works only inside trusted pointer / mouse / click / touch event listeners; never scans the DOM. |
@@ -228,7 +229,20 @@ patches window-level APIs that a child frame could hand out.
   the lists in use stay until "Use built-in lists". "Update now" on the options page always runs.
 - **Requests**: `GET` of the three URLs in `lists.js` (the ones `tools/build_rules.py` uses), https
   only, `credentials: 'omit'`, `cache: 'no-cache'`, 60 s timeout (`AbortController`), 15 MB cap
-  (read as a stream). No other requests, nothing sent, no telemetry, no remote config.
+  (read as a stream). Nothing sent, no telemetry. (The only other requests are the hotfix channel's
+  two signed files, `docs/HOTFIX.md`; off for now.)
+- **Hardening**: the whole update (downloads, conversion, install) has a 3-minute deadline
+  (`lists.UPDATE_DEADLINE_MS`); on timeout the downloads are aborted and it fails like any other
+  check (during the install: back to the packaged lists). Every converted rule must pass
+  `lists.rulesError` (plain object, integer id inside its category's range, action `block` /
+  `allow` / `allowAllRequests`, a condition object, at most 30,000 per list) and the site data
+  `lists.siteError` (shape, at most 8 MB as JSON). A marker `listsInstalling` is written before the
+  install and removed after it; at worker start, browser start-up and extension install / update a
+  marker left behind (worker killed mid-install) or inconsistent stored list state
+  (`lists.storedStateError`) sends the lists back to the packaged ones. Chrome refusing the rules
+  or a failed storage write during the install also rolls back to the packaged lists
+  (`general.resetLists`), never a half state. The fit check reserves room for the allowlist,
+  site-mode and hotfix rules.
 - **Checks (all or nothing)**: all three must download (HTTP 200), have a `! Version:` or
   `! Last modified:` header, convert to at least 60 % of the packaged rule count of that list
   (`build-info.json`), and not be older than the version in use; at least one must be newer (else
@@ -242,8 +256,8 @@ patches window-level APIs that a child frame could hand out.
 - **Install**: rule id = category base + static id: ads 1,000,001+ (allow 1,500,001+), trackers
   2,000,001+ (2,500,001+), cookie banners 3,000,001+ (3,500,001+); id 1 stays the allowlist.
   `general.installLists` replaces all three categories in **one atomic `updateDynamicRules`**, then
-  stores `listRules`, `listSite`, `lists`; if Chrome refuses, nothing is stored and the previous
-  dynamic rules stay. While a category's dynamic rules are installed, its list rulesets (`ads_N`,
+  stores `listRules`, `listSite`, `lists`; if Chrome refuses, nothing is stored and the updater
+  then goes back to the packaged lists (see Hardening). While a category's dynamic rules are installed, its list rulesets (`ads_N`,
   `privacy_N`, `cookies_N`) are disabled; `ads_curated`, `privacy_curated`, `cookie_strip`,
   `client_ads` and `trackers` are never touched (cookie stripping keeps the packaged host list).
   Order inside `syncDnr`: static rulesets of categories that stay/become static are enabled first,

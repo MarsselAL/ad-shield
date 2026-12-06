@@ -56,6 +56,10 @@ globalThis.chrome = {
         Object.keys(o).forEach(function (k) { ch[k] = { newValue: o[k] }; local[k] = JSON.parse(JSON.stringify(o[k])); });
         listeners.storage.forEach(function (fn) { fn(ch, 'local'); });
         return Promise.resolve();
+      },
+      remove: function (keys) {
+        [].concat(keys).forEach(function (k) { delete local[k]; });
+        return Promise.resolve();
       }
     },
     onChanged: { addListener: function (fn) { listeners.storage.push(fn); } }
@@ -80,6 +84,7 @@ globalThis.fetch = function (url, opts) {
   fetches.push({ url: url, opts: opts });
   var s = serve[url];
   if (!s) return Promise.reject(new TypeError('Failed to fetch'));
+  if (s.hang) return new Promise(function () {});
   return Promise.resolve({
     status: s.status, url: url, headers: { get: function () { return null; } },
     text: function () { return Promise.resolve(s.text); }
@@ -88,14 +93,18 @@ globalThis.fetch = function (url, opts) {
 
 loadSrc('src/config.js', 'src/shared/settings.js', 'src/shared/logger.js', 'src/shared/blocking.js', 'src/shared/filterlist.js', 'src/shared/lists.js');
 var B = __TAS__.blocking;
-var installFails = false;
+var installFails = false, installHang = null;
 __TAS__.general = {
   installLists: function (data) {
     installs.push(data);
     if (installFails) return Promise.reject(new Error('quota exceeded'));
+    if (installHang) return new Promise(function (resolve) { installHang = resolve; });
     return chrome.storage.local.set({ listRules: data.rules, listSite: data.site, lists: data.meta });
   },
-  resetLists: function (meta) { resets.push(meta); return chrome.storage.local.set({ lists: meta }); }
+  resetLists: function (meta) {
+    resets.push(meta);
+    return chrome.storage.local.remove(['listRules', 'listSite']).then(function () { return chrome.storage.local.set({ lists: meta }); });
+  }
 };
 load('src/background/updater.js');
 var U = __TAS__.updater;
@@ -204,9 +213,10 @@ test('rules that do not fit this Chrome: nothing applied', function () {
   });
 });
 
-test('regex rules Chrome cannot compile are dropped; Chrome refusing the rules keeps the old state', function () {
+test('regex rules Chrome cannot compile are dropped; Chrome refusing the rules rolls back to the packaged lists', function () {
   regexSupported = false;
   installFails = true;
+  var r0 = resets.length;
   return send({ type: 'as-lists-update-now' }).then(function (r) {
     regexSupported = true;
     installFails = false;
@@ -216,11 +226,16 @@ test('regex rules Chrome cannot compile are dropped; Chrome refusing the rules k
     });
     assert.equal(r.ok, false);
     assert.includes(r.message, 'quota exceeded');
-    assert.equal(local.lists.lists.easylist.version, '202611100000');
+    assert.includes(r.message, 'back to the built-in lists');
+    assert.equal(resets.length, r0 + 1, 'no half state: reset to the packaged lists');
+    assert.equal(local.lists.source, 'packaged');
+    assert.equal(local.listRules, undefined);
+    assert.equal(local.listsInstalling, undefined, 'install marker cleared');
     return send({ type: 'as-lists-update-now' });
   }).then(function (r) {
-    assert.equal(r.ok, true);
+    assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(local.lists.lists.easylist.version, '202611200000');
+    assert.equal(local.listsInstalling, undefined, 'install marker cleared');
     resetServe();
   });
 });
@@ -256,19 +271,176 @@ test('auto-update off: alarms cleared, no download on an alarm; existing lists s
 });
 
 test('"Use built-in lists" resets to the packaged lists', function () {
+  var r0 = resets.length;
   return send({ type: 'as-lists-reset' }).then(function (r) {
     assert.equal(r.ok, true);
-    assert.equal(resets.length, 1);
+    assert.equal(resets.length, r0 + 1);
     assert.equal(local.lists.source, 'packaged');
   });
 });
 
 test('extension update with newer packaged lists falls back to them', function () {
   local.lists = { source: 'updated', lastCheck: Date.now(), lists: { easylist: { version: '202611200000' }, easyprivacy: { version: '202611100010' }, 'easylist-cookie': { version: '2026-11-10 08:30 UTC' } } };
+  local.listRules = { ads: [] };
+  local.listSite = { v: 2, n: 128 };
   buildInfo.lists.easyprivacy.version = '202611150000';
+  var r0 = resets.length;
   listeners.installed.forEach(function (fn) { fn({ reason: 'update' }); });
   return flush().then(function () {
-    assert.equal(resets.length, 2);
+    assert.equal(resets.length, r0 + 1);
     assert.equal(local.lists.source, 'packaged');
   });
+});
+
+// ---------------------------------------------------------------- hardening
+var L = __TAS__.lists;
+function freshServe() {
+  // Newer than everything used above (packaged easyprivacy is 202611150000 by now).
+  resetServe();
+  serve['https://easylist.to/easylist/easylist.txt'].text = bump(FIX.easylist, '202611100000', '202612010000');
+  serve['https://easylist.to/easylist/easyprivacy.txt'].text = bump(FIX.easyprivacy, '202611100010', '202612010000');
+  serve['https://secure.fanboy.co.nz/fanboy-cookiemonster.txt'].text = bump(FIX.cookie, '2026-11-10 08:30 UTC', '2026-12-01 00:00 UTC');
+}
+
+test('schema check of converted rules: ids out of range, unknown actions, no condition, bad priority', function () {
+  var bases = B.DYNAMIC_BASES, span = B.DYNAMIC_SPAN;
+  var ok = { id: 1000001, priority: 1, action: { type: 'block' }, condition: { urlFilter: '||a.example^' } };
+  assert.equal(L.rulesError({ ads: [ok] }, bases, span), null);
+  assert.includes(L.rulesError({ ads: [Object.assign({}, ok, { id: 2000001 })] }, bases, span), 'out of range');
+  assert.includes(L.rulesError({ ads: [Object.assign({}, ok, { id: 1000001.5 })] }, bases, span), 'out of range');
+  assert.includes(L.rulesError({ ads: [ok, ok] }, bases, span), 'duplicate');
+  assert.includes(L.rulesError({ ads: [Object.assign({}, ok, { action: { type: 'redirect' } })] }, bases, span), 'unknown action');
+  assert.includes(L.rulesError({ ads: [Object.assign({}, ok, { action: { type: 'modifyHeaders' } })] }, bases, span), 'unknown action');
+  assert.includes(L.rulesError({ ads: [{ id: 1000001, action: { type: 'block' } }] }, bases, span), 'no condition');
+  assert.includes(L.rulesError({ ads: [Object.assign({}, ok, { priority: 0 })] }, bases, span), 'priority');
+  assert.includes(L.rulesError({ ads: ['x'] }, bases, span), 'not an object');
+  assert.includes(L.rulesError({ other: [] }, bases, span), 'unknown rule category');
+  var many = [];
+  for (var i = 0; i <= L.MAX_RULES_PER_LIST; i++) many.push({ id: 1000001 + i, action: { type: 'block' }, condition: {} });
+  assert.includes(L.rulesError({ ads: many }, bases, span), 'max');
+});
+
+test('shape and size check of site data', function () {
+  var site = { v: 1, ads: { 'a.com': ['.x'] }, cookies: {}, exceptions: {}, genericExceptionHosts: [], generichide: [], elemhide: [], genericFullHosts: [] };
+  assert.equal(L.siteError(site), null);
+  assert.includes(L.siteError(Object.assign({}, site, { ads: { 'a.com': '.x' } })), 'not a list');
+  assert.includes(L.siteError(Object.assign({}, site, { ads: { 'a.com': [1] } })), 'not a list');
+  assert.includes(L.siteError(Object.assign({}, site, { elemhide: null })), 'elemhide');
+  assert.includes(L.siteError(Object.assign({}, site, { v: 9 })), 'version');
+  assert.includes(L.siteError(null), 'not an object');
+  var big = Object.assign({}, site, { ads: { 'a.com': [new Array(L.MAX_SITE_BYTES + 2).join('x')] } });
+  assert.includes(L.siteError(big), 'bytes');
+});
+
+test('an update whose converted rules fail the schema check is not installed', function () {
+  freshServe();
+  var real = __TAS__.filterlist.convertLists;
+  __TAS__.filterlist.convertLists = function (t) {
+    var c = real(t);
+    c.lists.easylist.rules[0].action = { type: 'redirect', redirect: { url: 'https://evil.example/' } };
+    return c;
+  };
+  var n = installs.length;
+  return send({ type: 'as-lists-update-now' }).then(function (r) {
+    __TAS__.filterlist.convertLists = real;
+    assert.equal(r.ok, false);
+    assert.includes(r.message, 'failed their checks');
+    assert.equal(installs.length, n, 'nothing installed');
+    assert.equal(local.listsInstalling, undefined);
+  });
+});
+
+test('watchdog: a download that never ends fails the update after the deadline', function () {
+  freshServe();
+  serve['https://easylist.to/easylist/easyprivacy.txt'] = { hang: true };
+  var n = installs.length, res = null;
+  U.updateNow().then(function (r) { res = r; });
+  return flush().then(function () {
+    assert.equal(res, null, 'still running');
+    __advanceTimers(L.UPDATE_DEADLINE_MS + 1);
+    return flush();
+  }).then(function () {
+    assert.ok(res, 'settled');
+    assert.equal(res.ok, false);
+    assert.includes(res.message, 'timed out');
+    assert.equal(installs.length, n);
+    return send({ type: 'as-lists-status' });
+  }).then(function (s) {
+    assert.equal(s.running, false, 'a new update may start');
+    assert.includes(local.lists.lastResult.message, 'timed out');
+  });
+});
+
+test('watchdog during the install: rolled back to the packaged lists', function () {
+  freshServe();
+  installHang = true;
+  var r0 = resets.length, res = null;
+  U.updateNow().then(function (r) { res = r; });
+  return flush().then(function () {
+    assert.equal(typeof installHang, 'function', 'install started');
+    assert.ok(local.listsInstalling, 'install marker written before installing');
+    __advanceTimers(L.UPDATE_DEADLINE_MS + 1);
+    return flush();
+  }).then(function () {
+    assert.ok(res && res.ok === false, JSON.stringify(res));
+    assert.includes(res.message, 'timed out while installing');
+    assert.equal(resets.length, r0 + 1);
+    var finishInstall = installHang;
+    installHang = null;
+    finishInstall();
+    return flush();
+  }).then(function () {
+    assert.equal(local.listsInstalling, undefined, 'marker cleared');
+  });
+});
+
+test('start-up after a worker killed mid-install (marker left): back to the packaged lists', function () {
+  local.lists = { source: 'updated', lastCheck: 1, lists: { easylist: { version: '202612010000' } } };
+  local.listRules = { ads: [] };
+  local.listSite = { v: 2, n: 128 };
+  local.listsInstalling = { at: 1 };
+  var r0 = resets.length;
+  return U.onStartup().then(flush).then(function () {
+    assert.equal(resets.length, r0 + 1);
+    assert.equal(local.lists.source, 'packaged');
+    assert.includes(local.lists.lastResult.message, 'interrupted');
+    assert.equal(local.listsInstalling, undefined);
+    assert.equal(local.listRules, undefined);
+  });
+});
+
+test('worker start (light check) also finds the marker', function () {
+  local.listsInstalling = { at: 2 };
+  var r0 = resets.length;
+  return U.checkStored(false).then(function (rolled) {
+    assert.equal(rolled, true);
+    assert.equal(resets.length, r0 + 1);
+    assert.equal(local.listsInstalling, undefined);
+  });
+});
+
+test('start-up with inconsistent stored lists (updated, rules missing): back to the packaged lists', function () {
+  local.lists = { source: 'updated', lastCheck: 1, lists: { easylist: { version: '202612010000' } } };
+  delete local.listRules;
+  local.listSite = { v: 2, n: 128 };
+  var r0 = resets.length;
+  return U.onStartup().then(flush).then(function () {
+    assert.equal(resets.length, r0 + 1);
+    assert.includes(local.lists.lastResult.message, 'missing');
+    // Consistent now: nothing more happens.
+    return U.onStartup();
+  }).then(flush).then(function () {
+    assert.equal(resets.length, r0 + 1);
+  });
+});
+
+test('stored state check (pure)', function () {
+  assert.equal(L.storedStateError({}), null);
+  assert.equal(L.storedStateError({ lists: { source: 'packaged', lists: {} } }), null);
+  assert.equal(L.storedStateError({ lists: { source: 'updated', lists: {} }, listRules: { ads: [] }, listSite: { v: 2 } }), null);
+  assert.includes(L.storedStateError({ listsInstalling: { at: 1 } }), 'interrupted');
+  assert.includes(L.storedStateError({ lists: 'junk' }), 'corrupt');
+  assert.includes(L.storedStateError({ lists: { source: 'updated', lists: {} }, listRules: { ads: 'x' }, listSite: { v: 2 } }), 'corrupt');
+  assert.includes(L.storedStateError({ lists: { source: 'updated', lists: {} }, listRules: { ads: [] } }), 'site data');
+  assert.includes(L.storedStateError({ lists: { source: 'packaged', lists: {} }, listRules: { ads: [] } }), 'left over');
 });
