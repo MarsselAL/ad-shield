@@ -43,7 +43,9 @@ class Package(unittest.TestCase):
         for n in ("adbrake/INSTALL.txt", "adbrake/manifest.json", "adbrake/LICENSE", "adbrake/NOTICE.md",
                   "adbrake/src/background/service-worker.js", "adbrake/build/isolated-world.js",
                   "adbrake/rules/removeparam.json", "adbrake/rules/cosmetic/popunder.css", "adbrake/src/content/picker.js", "adbrake/icons/icon128.png", "adbrake/src/content/clickguard.js",
-                  "adbrake/src/surrogates/gtm.js", "adbrake/src/surrogates/LICENSE-duckduckgo.md"):
+                  "adbrake/src/surrogates/gtm.js", "adbrake/src/surrogates/LICENSE-duckduckgo.md",
+                  "adbrake/rules/phishing.bin", "adbrake/src/warning/warning.html", "adbrake/src/warning/warning.js",
+                  "adbrake/src/warning/warning.css", "adbrake/src/shared/phishset.js", "adbrake/src/background/scamshield.js"):
             self.assertIn(n, self.names)
         self.assertTrue(all(n.startswith("adbrake/") for n in self.names))
 

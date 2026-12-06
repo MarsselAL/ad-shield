@@ -150,6 +150,19 @@
       </div>
     </section>
 
+    <section class="card" id="sec-scam">
+      <h2>Scam shield</h2>
+      <div class="opt row">
+        <span class="opt-ico" aria-hidden="true"><svg class="ico"><use href="#i-shield"/></svg></span>
+        <div><strong>Warn before phishing sites</strong><p class="muted">Before a page opens, checks its site against a list of known phishing sites built into AdBrake (Phishing.Database and MetaMask eth-phishing-detect) and shows a warning instead. Nothing is sent anywhere. <span id="ss-allowed"></span></p></div>
+        <label class="switch"><input type="checkbox" data-sskey="enabled" aria-label="Warn before phishing sites"><span class="track"></span></label>
+      </div>
+      <div class="row" id="ss-forget-row" hidden>
+        <button id="ss-forget" type="button">Forget sites I continued to</button>
+        <span class="muted" id="ss-forget-done" aria-live="polite"></span>
+      </div>
+    </section>
+
     <nav class="card nav" aria-label="More settings">
       <a class="nav-row" href="#sec-lists"><span class="opt-ico" aria-hidden="true"><svg class="ico"><use href="#i-layers"/></svg></span><span>Filter lists</span><svg class="ico chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
       <a class="nav-row" href="#sec-allowlist"><span class="opt-ico" aria-hidden="true"><svg class="ico"><use href="#i-list"/></svg></span><span>Sites where blocking is off</span><svg class="ico chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
@@ -286,5 +299,7 @@
   <script src="../shared/supportprompt.js"></script>
   <script src="options.js"></script>
   <script src="requestlog.js"></script>
+  <script src="../shared/scamshield.js"></script>
+  <script src="scamshield.js"></script>
 </body>
 </html>
