@@ -8,6 +8,7 @@ Usage:
     python3 -I tools/startup_bench.py --warm                   # measure a second load in the same profile
     python3 -I tools/startup_bench.py --mode headed            # visible Chrome window
     python3 -I tools/startup_bench.py --report-only results/<timestamp>-startup   # redo report.md
+    python3 -I tools/startup_bench.py --profile-template ~/sb-yt-profile   # signed in to YouTube
 
 Each run is one fresh Chrome profile (tools/live_test.PipeCDP: quiet flags, muted autoplay without a
 user gesture, the extension loaded with Extensions.loadUnpacked) and one video. Order:
@@ -38,6 +39,16 @@ counted, kept in the data at the cap value (a lower bound) and listed. A run who
 Output: results/<timestamp>-startup[-tag]/ with runs.json, runs.csv, report.md (and a screenshot of
 every timeout). results/ is not committed. This sends real traffic to youtube.com. Signed out and
 headless, YouTube often shows no ads at all; --mode headed is closer to a real browser.
+
+Signed in (--profile-template DIR): use a secondary Google account, never your main one. Once, by
+hand: start Chrome with its own folder, `"/Applications/Google Chrome.app/Contents/MacOS/Google
+Chrome" --user-data-dir=DIR --password-store=basic --use-mock-keychain --no-first-run` (the same
+keychain flags as the benchmark's Chrome, so it can read the cookies), sign in on youtube.com,
+answer the consent page, then quit Chrome. Each run then copies DIR into a fresh temporary folder
+(lock files and big caches left out; DIR itself is never written to) and skips the consent step;
+the cold-cache clearing keeps cookies, so the sign-in survives. After the measured load the page is
+checked for sign-in (ytcfg LOGGED_IN, else the avatar button) and report.md warns if any run was
+not signed in. Results go to results/<timestamp>-startup-signedin unless --tag is given.
 """
 import argparse
 import csv
@@ -195,6 +206,12 @@ STATE_JS = r"""(() => {
     error: err && err.offsetParent ? err.innerText.slice(0, 160) : null };
 })()"""
 
+# Is the page signed in? ytcfg's LOGGED_IN, else the account avatar button in the top bar.
+SIGNED_IN_JS = r"""(() => {
+  try { if (window.ytcfg && ytcfg.get && ytcfg.get('LOGGED_IN') === true) return true; } catch (e) {}
+  return !!document.querySelector('#avatar-btn');
+})()"""
+
 # Site data cleared before a cold run (cookies, which hold the consent answer, are kept).
 CLEAR_TYPES = "file_systems,indexeddb,local_storage,shader_cache,service_workers,cache_storage"
 
@@ -223,6 +240,50 @@ def analyse(probe, t0_ms):
             "firstPlayingMs": first_any, "firstFrameMs": frame - t0_ms if frame else None,
             "adShown": bool(ad_before), "adMs": round(ad_ms) if ad_before else 0,
             "playingEvents": len(playing)}
+
+
+# --profile-template: left out of each run's copy (Chrome's locks of the template, and big caches).
+TEMPLATE_SKIP_NAMES = {"SingletonLock", "SingletonSocket", "SingletonCookie"}
+TEMPLATE_SKIP_PATHS = {os.path.join(*p.split("/")) for p in (
+    "Default/Cache", "Default/Code Cache", "GrShaderCache", "ShaderCache", "Default/Service Worker/CacheStorage")}
+TEMPLATE_COOKIES = (os.path.join("Default", "Cookies"), os.path.join("Default", "Network", "Cookies"))
+
+
+def profile_template_problem(template):
+    """None if `template` looks like a usable signed-in profile folder, else a message why not."""
+    if not os.path.exists(template):
+        return "--profile-template: %s does not exist" % template
+    if not os.path.isdir(template):
+        return "--profile-template: %s is not a folder" % template
+    if not any(os.path.isfile(os.path.join(template, c)) for c in TEMPLATE_COOKIES):
+        return ("--profile-template: no Default/Cookies (or Default/Network/Cookies) in %s. Start Chrome with "
+                "--user-data-dir=%s --password-store=basic --use-mock-keychain --no-first-run, sign in on "
+                "youtube.com, quit Chrome, then try again." % (template, template))
+    return None
+
+
+def copy_profile_template(template, dest):
+    """Copy the template profile into the existing empty folder `dest`, without Chrome's lock files
+    and the big caches. Only reads `template`."""
+    template = os.path.abspath(template)
+
+    def ignore(d, names):
+        rel = os.path.relpath(d, template)
+        skip = set()
+        for n in names:
+            p = n if rel == os.curdir else os.path.join(rel, n)
+            if n in TEMPLATE_SKIP_NAMES or p in TEMPLATE_SKIP_PATHS:
+                skip.add(n)
+        return skip
+
+    shutil.copytree(template, dest, symlinks=True, ignore=ignore, dirs_exist_ok=True)
+    return dest
+
+
+def results_tag(tag, template):
+    if tag:
+        return "startup-" + re.sub(r"[^A-Za-z0-9_.-]", "_", tag)
+    return "startup-signedin" if template else "startup"
 
 
 def chrome_args(profile):
@@ -304,11 +365,16 @@ def load_and_wait(cdp, sid, url, cap_s, poll=0.25):
 def one_run(idx, pair, video, arm, with_ext, args, outdir):
     rec = {"idx": idx, "pair": pair, "video": video, "arm": arm, "warm": bool(args.warm), "mode": args.mode,
            "started": datetime.datetime.now().isoformat(timespec="seconds")}
+    template = getattr(args, "profile_template", None)
     profile = tempfile.mkdtemp(prefix="sb-chrome-")
     headed = args.mode == "headed"
     cdp = None
     try:
-        rec["consent"] = reject_consent(profile, headed)
+        if template:
+            copy_profile_template(template, profile)
+            rec["consent"] = "template"  # the signed-in profile already answered consent
+        else:
+            rec["consent"] = reject_consent(profile, headed)
         cdp = lt.PipeCDP(chrome_args(profile), headless=not headed)
         ver = cdp.send("Browser.getVersion")
         rec["chrome"] = ver.get("product")
@@ -338,6 +404,10 @@ def one_run(idx, pair, video, arm, with_ext, args, outdir):
         rec["timeout"] = res["contentPlayingMs"] is None
         rec["consentInterrupted"] = consent_seen
         rec["probeHref"] = (probe or {}).get("href", "")[:120]
+        try:
+            rec["signedIn"] = bool(cdp.evaluate(sid, SIGNED_IN_JS, timeout=10))
+        except lt.CDPError:
+            rec["signedIn"] = None
         if rec["timeout"]:
             try:
                 rec["stateAtTimeout"] = cdp.evaluate(sid, STATE_JS, timeout=10)
@@ -383,14 +453,14 @@ def environment(args):
             "machine": platform.machine(), "python": platform.python_version(),
             "extensionVersion": version, "commit": git("rev-parse", "--short", "HEAD"),
             "dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
-            "mode": args.mode, "warm": bool(args.warm), "signedIn": False, "capS": args.cap,
+            "mode": args.mode, "warm": bool(args.warm), "signedIn": bool(getattr(args, "profile_template", None)), "capS": args.cap,
             "runsPerArm": args.runs, "videos": args.video, "tcpConnectMsBefore": tcp_connect_ms()}
 
 
 # --------------------------------------------------------------------------- report
 
 CSV_FIELDS = ["idx", "pair", "video", "arm", "warm", "mode", "contentPlayingMs", "firstPlayingMs", "firstFrameMs",
-              "adShown", "adMs", "timeout", "failed", "consent", "consentInterrupted", "started", "chrome"]
+              "adShown", "adMs", "timeout", "failed", "consent", "signedIn", "consentInterrupted", "started", "chrome"]
 
 
 def write_csv(outdir, runs):
@@ -452,13 +522,26 @@ def write_report(outdir, env, runs, iterations=10000, seed=1):
     overall = rows[0][1]
     failed = [r for r in runs if r.get("failed")]
     timeouts = [r for r in runs if r.get("timeout") and not r.get("failed")]
-    lines = ["# Video start time with and without AdBrake", "",
-             "**" + headline(overall["diff"], overall["ci"]) + "**", "",
-             "Measured: time from opening a YouTube video page to the moment the video itself (not an ad) "
-             "starts playing, %d run(s) per arm per video, in a %s, signed-out Chrome, %s. "
-             "Runs with and without AdBrake were alternated (on, off, on, off ...)." % (
-                 env["runsPerArm"], "visible" if env["mode"] == "headed" else "headless",
-                 "warm cache (second load)" if env["warm"] else "cold cache (fresh profile, empty cache)"), ""]
+    signed = bool(env.get("signedIn"))
+    lines = ["# Video start time with and without AdBrake", ""]
+    if signed:
+        done = [r for r in runs if not r.get("failed")]
+        n_signed = sum(1 for r in done if r.get("signedIn") is True)
+        if n_signed < len(done):
+            lines += ["**WARNING: %d run(s) were NOT signed in to YouTube** (runs %s). The profile template's sign-in "
+                      "may have expired or not been read; those runs measure a signed-out viewer." % (
+                          len(done) - n_signed, ", ".join(str(r["idx"]) for r in done if r.get("signedIn") is not True)), ""]
+    lines += ["**" + headline(overall["diff"], overall["ci"]) + "**", "",
+              "Measured: time from opening a YouTube video page to the moment the video itself (not an ad) "
+              "starts playing, %d run(s) per arm per video, in a %s, %s Chrome, %s. "
+              "Runs with and without AdBrake were alternated (on, off, on, off ...)." % (
+                  env["runsPerArm"], "visible" if env["mode"] == "headed" else "headless",
+                  "signed-in" if signed else "signed-out",
+                  "warm cache (second load)" if env["warm"] else
+                  "cold cache (%s, empty cache)" % ("copy of the signed-in profile" if signed else "fresh profile")), ""]
+    if signed:
+        lines += ["Signed in: %d of %d runs (checked on the page after the measured load; failed runs left out)." % (
+            n_signed, len(done)), ""]
     first = diff_rows(runs, "firstPlayingMs", cap_ms, [], iterations, seed)[0][1]
     if first["diff"] is not None:
         lines += ["Time until anything plays (an ad or the video), which leaves out the length of the ads: " +
@@ -508,10 +591,13 @@ def write_report(outdir, env, runs, iterations=10000, seed=1):
     starts = sorted(r["started"] for r in runs if r.get("started"))
     lines += ["", "## Environment", "",
               "- Date: %s to %s" % (starts[0] if starts else "?", starts[-1] if starts else "?"),
-              "- Chrome: %s, %s, signed out, fresh profile per run, consent answered \"Reject all\", muted, "
-              "autoplay without a user gesture allowed (same for both arms)" % (chrome, env["mode"]),
+              "- Chrome: %s, %s, %s, muted, autoplay without a user gesture allowed (same for both arms)" % (
+                  chrome, env["mode"],
+                  "signed in (profile template), fresh copy of the template per run, consent already answered in it"
+                  if signed else "signed out, fresh profile per run, consent answered \"Reject all\""),
               "- Cache: %s" % ("warm: the same video loaded once before the measured load, same session" if env["warm"] else
-                               "cold: HTTP cache and youtube.com site data (except cookies) cleared, Chrome restarted after the consent step"),
+                               "cold: HTTP cache and youtube.com site data (except cookies) cleared" +
+                               ("" if signed else ", Chrome restarted after the consent step")),
               "- AdBrake %s, commit %s%s" % (env.get("extensionVersion"), env.get("commit"), " (uncommitted changes)" if env.get("dirty") else ""),
               "- %s (%s), Python %s" % (env.get("os"), env.get("machine"), env.get("python")),
               "- Network: the machine's normal connection, not controlled. TCP connect to www.youtube.com:443, "
@@ -519,9 +605,11 @@ def write_report(outdir, env, runs, iterations=10000, seed=1):
                   (env.get("tcpConnectMsBefore") or {}).get("median"), (env.get("tcpConnectMsAfter") or {}).get("median")),
               "- Timer: from the moment the navigation is sent (CDP Page.navigate) to the page's event (both on the "
               "machine's clock); cap %d s." % env["capS"], "",
-              "Caveats: a signed-out, fresh profile is not a typical viewer (YouTube may serve it a different number "
-              "of ads, and the start delay seen before on videos with a removed pre-roll is said to depend on the "
-              "account); cold-cache numbers include downloading YouTube's player code every time; one network and "
+              ("Caveats: one signed-in test account is not every viewer (YouTube serves ads by account); "
+               if signed else
+               "Caveats: a signed-out, fresh profile is not a typical viewer (YouTube may serve it a different number "
+               "of ads, and the start delay seen before on videos with a removed pre-roll is said to depend on the "
+               "account); ") + "cold-cache numbers include downloading YouTube's player code every time; one network and "
               "one machine.", ""]
     with open(os.path.join(outdir, "report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -545,6 +633,8 @@ def main(argv=None):
     ap.add_argument("--tag", help="suffix for the results folder name")
     ap.add_argument("--bootstrap", type=int, default=10000, help="bootstrap resamples (default 10000)")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--profile-template", metavar="DIR",
+                    help="Chrome profile folder signed in to youtube.com by hand (see above); copied per run, never changed")
     ap.add_argument("--report-only", metavar="DIR", help="rewrite report.md from DIR/runs.json, no browser")
     args = ap.parse_args(argv)
     if args.report_only:
@@ -557,8 +647,13 @@ def main(argv=None):
         args.extension = os.path.abspath(args.extension)
         if not os.path.isfile(os.path.join(args.extension, "manifest.json")):
             ap.error("--extension: no manifest.json in %s" % args.extension)
+    if args.profile_template:
+        args.profile_template = os.path.abspath(os.path.expanduser(args.profile_template))
+        problem = profile_template_problem(args.profile_template)
+        if problem:
+            ap.error(problem)
     args.video = args.video or DEFAULT_VIDEOS
-    outdir = lt.results_dir("startup" + ("-" + re.sub(r"[^A-Za-z0-9_.-]", "_", args.tag) if args.tag else ""))
+    outdir = lt.results_dir(results_tag(args.tag, args.profile_template))
     env = environment(args)
     runs, idx, t_start = [], 0, time.time()
     total = args.runs * len(args.video) * len(ARMS)

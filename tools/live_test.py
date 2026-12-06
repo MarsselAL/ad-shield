@@ -55,6 +55,7 @@ import argparse
 import base64
 import datetime
 import json
+import fcntl
 import os
 import queue
 import re
@@ -242,10 +243,16 @@ class PipeCDP:
         args.append("about:blank")
 
         def child_fds():
-            os.dup2(cmd_r, 3)
-            os.dup2(resp_w, 4)
+            # Move both ends out of the way first (one of them may already be fd 3 or 4), then place
+            # them on 3 and 4; dup2 leaves the copies inheritable. close_fds=False because pass_fds
+            # would require fds 3 and 4 to be open in this process already (EBADF otherwise) and
+            # would close the copies made here; Python's own fds are close-on-exec anyway.
+            a = fcntl.fcntl(cmd_r, fcntl.F_DUPFD, 10)
+            b = fcntl.fcntl(resp_w, fcntl.F_DUPFD, 10)
+            os.dup2(a, 3)
+            os.dup2(b, 4)
 
-        self.proc = subprocess.Popen(args, pass_fds=(3, 4), preexec_fn=child_fds,
+        self.proc = subprocess.Popen(args, close_fds=False, preexec_fn=child_fds,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                      start_new_session=True)
         os.close(cmd_r)
