@@ -11,6 +11,9 @@
  * 5 s while the popup stays open.
  * "Hide an element on this page" (web pages with blocking on) injects the element picker
  * (src/shared/selector.js + src/content/picker.js) into the tab's top frame and closes the popup.
+ * It first stores a one-time save secret (src/shared/pickertoken.js) in chrome.storage.session for
+ * the tab and gives it to the picker's isolated world: the background saves picked selectors only
+ * with that token, so no other content script can add "My filters" without this click.
  * Support panel: the tip button (link from src/shared/donate.js), then one QR code at a time picked
  * with a "Phone | USDC | BTC" control (arrow keys, Home and End move between them): Phone is the tip
  * link's QR code; USDC and BTC show the address's QR code, the shortened address (Copy copies the
@@ -33,6 +36,7 @@
   var S = ns.settings;
   var B = ns.blocking;
   var SM = ns.siteModes;
+  var PT = ns.pickerToken;
   var Stats = ns.stats;
   var $ = function (id) { return document.getElementById(id); };
   var activeTab = null;
@@ -270,15 +274,35 @@
   $('reload').addEventListener('click', reloadTab);
   $('site-reload').addEventListener('click', reloadTab);
 
-  /** Element picker (mode 'pick') or zapper ('zap', nothing saved) in the tab's top frame. */
+  /**
+   * Element picker (mode 'pick') or zapper ('zap', nothing saved) in the tab's top frame.
+   * Pick mode also hands out the one-time save secret (src/shared/pickertoken.js): 16 random
+   * bytes, set in the picker's isolated world with the mode, and stored with the frame's
+   * documentId (from the injection result) in chrome.storage.session, which content scripts
+   * cannot read. The background saves a selector only with that token. Zap mode gets none.
+   */
   function startPicker(mode) {
     if (!activeTab || typeof activeTab.id !== 'number') return;
-    var target = { tabId: activeTab.id, frameIds: [0] };
-    // The mode goes into the picker's own isolated world (the page cannot see or set it).
+    var tabId = activeTab.id;
+    var target = { tabId: tabId, frameIds: [0] };
+    var pick = mode !== 'zap';
+    var bytes = pick ? crypto.getRandomValues(new Uint8Array(16)) : null;
+    var now = Date.now();
+    var first = pick ? PT.create(bytes, null, now) : null;
+    if (pick && !first) return;
+    // Mode and token go into the picker's own isolated world (the page cannot see or set them).
     chrome.scripting.executeScript({
       target: target,
-      func: function (m) { globalThis.__as_picker_mode__ = m; },
-      args: [mode === 'zap' ? 'zap' : 'pick']
+      func: function (m, t) {
+        globalThis.__as_picker_mode__ = m;
+        if (t) globalThis.__as_picker_token__ = t;
+      },
+      args: [pick ? 'pick' : 'zap', first ? first.token : null]
+    }).then(function (res) {
+      if (!pick) return null;
+      var o = {};
+      o[PT.key(tabId)] = PT.create(bytes, res && res[0] ? res[0].documentId : null, now);
+      return chrome.storage.session.set(o);
     }).then(function () {
       return chrome.scripting.executeScript({
         target: target,

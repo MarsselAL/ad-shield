@@ -5,7 +5,7 @@
  *  - reads settings from chrome.storage.local and sends them to the MAIN-world page script
  *    (DOM CustomEvent, JSON string payload), again on every change;
  *  - forwards page/worker events to the background (stats, badge, popup "last event");
- *  - shows the optional "Ad blocked" toast in the player;
+ *  - shows the optional "Ad blocked" toast in the player (closed shadow root, text only);
  *  - drives the cosmetic module;
  *  - answers the popup's status question for this tab.
  * A site on the general allowlist (src/shared/blocking.js) is treated as switched off.
@@ -88,21 +88,26 @@
   }
 
   // ---------------------------------------------------------------- toast
-  var toastEl = null, toastTimer = null;
+  // A host element in the player with a CLOSED shadow root holding the text box (as
+  // src/page/autorefresh.js does): the page cannot read, restyle or rewrite the toast through
+  // the DOM. Styles go through element.style (CSSOM, not blocked by the page's CSP), the text
+  // through textContent.
+  var toastHost = null, toastBox = null, toastTimer = null;
   function hideToast() {
     if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
-    try { if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl); } catch (e) { /* ignore */ }
+    try { if (toastHost && toastHost.parentNode) toastHost.parentNode.removeChild(toastHost); } catch (e) { /* ignore */ }
   }
   function showToast(text) {
     if (!isTop && !/(^|\.)player\.twitch\.tv$/.test(root.location.hostname)) return;
     try {
       var host = doc.querySelector(cfg.player.playerContainerSelector) || doc.body;
       if (!host) return;
-      if (!toastEl) {
-        toastEl = doc.createElement('div');
-        toastEl.setAttribute('role', 'status');
-        var st = toastEl.style;
-        st.position = host === doc.body ? 'fixed' : 'absolute';
+      if (!toastHost) {
+        toastHost = doc.createElement('as-toast');
+        var shadow = toastHost.attachShadow({ mode: 'closed' });
+        toastBox = doc.createElement('div');
+        toastBox.setAttribute('role', 'status');
+        var st = toastBox.style;
         st.top = '10px';
         st.left = '10px';
         st.zIndex = '2147483000';
@@ -114,12 +119,14 @@
         st.pointerEvents = 'none';
         st.transition = 'opacity 0.3s';
         st.opacity = '0';
+        shadow.appendChild(toastBox);
       }
-      if (toastEl.parentNode !== host) host.appendChild(toastEl);
-      toastEl.textContent = text;
-      toastEl.style.opacity = '1';
+      toastBox.style.position = host === doc.body ? 'fixed' : 'absolute';
+      if (toastHost.parentNode !== host) host.appendChild(toastHost);
+      toastBox.textContent = text;
+      toastBox.style.opacity = '1';
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(function () { if (toastEl) toastEl.style.opacity = '0'; }, 4000);
+      toastTimer = setTimeout(function () { if (toastBox) toastBox.style.opacity = '0'; }, 4000);
     } catch (e) {
       log.debug('toast failed', e && e.message);
     }

@@ -32,6 +32,63 @@ test('step builds id, tag.class and nth-of-type steps', function () {
   assert.equal(Sel.step({ tag: 'LI', index: 1, sameTag: 1, nth: true }), 'li', 'only child of its type: no nth');
 });
 
+test('step (security): tag names the HTML parser accepts but CSS would read as syntax become *', function () {
+  // <a,div> parses as one element named "a,div"; as a selector it would hide every div.
+  assert.equal(Sel.step({ tag: 'A,DIV' }), '*');
+  assert.equal(Sel.step({ tag: 'A,DIV', classes: ['ad'], useClasses: 1 }), '*.ad');
+  assert.equal(Sel.step({ tag: 'X{Y', index: 2, sameTag: 3, nth: true }), '*:nth-of-type(2)');
+  ['a b', 'x>y', 'x~y', 'x+y', 'x:y', 'x.y', 'x#y', 'x[y]', 'x*', 'x\\y', 'x"y', '1x', '-x', '', 'é'].forEach(function (t) {
+    assert.equal(Sel.step({ tag: t }), '*', JSON.stringify(t));
+  });
+  ['div', 'DIV', 'h1', 'my-widget', 'x-ad-2'].forEach(function (t) {
+    assert.equal(Sel.step({ tag: t }), t.toLowerCase(), t);
+  });
+});
+
+/** Tiny DOM for forElement: elements with tagName / id / class, and a querySelectorAll table. */
+function fakeDom(table) {
+  function mk(tag, attrs, parent) {
+    var e = { nodeType: 1, tagName: tag, id: (attrs && attrs.id) || '', children: [], parentElement: parent || null,
+      getAttribute: function (k) { return k === 'class' ? (attrs && attrs['class']) || null : null; } };
+    if (parent) parent.children.push(e);
+    return e;
+  }
+  var doc = {
+    queried: [],
+    querySelectorAll: function (sel) { doc.queried.push(sel); return table[sel] || []; }
+  };
+  return { mk: mk, doc: doc };
+}
+
+test('forElement (security): an odd tag name never reaches the selector', function () {
+  var d = fakeDom({}), body = d.mk('BODY');
+  var odd = d.mk('A,DIV', null, body);
+  d.doc.querySelectorAll = function (sel) {
+    d.doc.queried.push(sel);
+    return sel === 'body > *' ? [odd] : sel === '*' ? [body, odd, {}] : [];
+  };
+  var s = Sel.forElement(odd, d.doc);
+  assert.equal(s, 'body > *');
+  d.doc.queried.forEach(function (q) { assert.notIncludes(q, 'a,div', 'queried ' + q); });
+
+  var d2 = fakeDom({}), body2 = d2.mk('BODY');
+  var odd2 = d2.mk('X{Y', { 'class': 'promo' }, body2);
+  d2.doc.querySelectorAll = function (sel) { d2.doc.queried.push(sel); return sel === '*.promo' ? [odd2] : []; };
+  assert.equal(Sel.forElement(odd2, d2.doc), '*.promo', 'unique class step with * for the tag');
+  d2.doc.queried.forEach(function (q) { assert.notIncludes(q, 'x{y', 'queried ' + q); });
+});
+
+test('forElement: normal tags keep tag.class and tag paths', function () {
+  var d = fakeDom({}), body = d.mk('BODY');
+  var wrap = d.mk('SECTION', null, body);
+  var a = d.mk('DIV', { 'class': 'promo' }, wrap);
+  d.doc.querySelectorAll = function (sel) { return sel === 'div.promo' ? [a] : []; };
+  assert.equal(Sel.forElement(a, d.doc), 'div.promo');
+  var b = d.mk('P', null, wrap);
+  d.doc.querySelectorAll = function (sel) { return sel === 'p' ? [b, {}] : sel === 'section > p' ? [b] : []; };
+  assert.equal(Sel.forElement(b, d.doc), 'section > p');
+});
+
 test('selectorError: accepts normal selectors, rejects anything that escapes the CSS rule', function () {
   ['#ad', '.a.b > div:nth-of-type(2)', 'div[style*="width:300px"]', 'a[href^="mailto:"]', 'a[href*="@"]',
     'div:has(> .sponsored)', 'span.a, span.b', '#\\31 23', "a[title='x']", 'div.url-box', '.import'].forEach(function (s) {

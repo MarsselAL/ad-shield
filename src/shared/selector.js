@@ -7,7 +7,8 @@
  *    or base-62 hashes, CSS-modules / styled-components / emotion suffixes). Such names change
  *    between page loads or site builds, so a selector using them would stop working.
  *  - stableId(id), stableClasses(list): the usable ones.
- *  - step(info): one selector step from { tag, id, classes, index, sameTag } (pure).
+ *  - step(info): one selector step from { tag, id, classes, index, sameTag } (pure). Tag names
+ *    are used only when they match TAG_RE, else '*' (a page can create <a,div> or <x{y>).
  *  - forElement(el, doc): the selector for a picked element: "#id" if unique, else
  *    "tag.class" if unique, else a "parent > child:nth-of-type(n)" path up to an ancestor with a
  *    unique id/class step (or body). The result is checked with doc.querySelectorAll and always
@@ -19,6 +20,7 @@
   var ns = root.__TAS__ = root.__TAS__ || {};
 
   var IDENT_RE = /^-?[A-Za-z_][A-Za-z0-9_-]*$/;
+  var TAG_RE = /^[a-z][a-z0-9-]*$/;
   var MAX_CLASSES = 2;
   var MAX_DEPTH = 8;
 
@@ -46,6 +48,16 @@
     return false;
   }
 
+  /**
+   * Lower-case tag name for a selector, or '*'. The HTML parser accepts tag names such as
+   * <a,div> or <x{y>; written into a selector they would read as CSS syntax ("a,div" hides every
+   * div), so only plain names are used.
+   */
+  function tagOf(tag) {
+    var t = String(tag == null ? '' : tag).toLowerCase();
+    return TAG_RE.test(t) ? t : '*';
+  }
+
   function stableId(id) {
     return typeof id === 'string' && IDENT_RE.test(id) && !looksRandom(id) ? id : null;
   }
@@ -63,7 +75,7 @@
    * sameTag (number of such siblings), useId, useClasses (count), nth (force :nth-of-type) }.
    */
   function step(info) {
-    var tag = String(info.tag || '*').toLowerCase();
+    var tag = tagOf(info.tag);
     if (info.useId && stableId(info.id)) return '#' + info.id;
     var s = tag;
     var cls = stableClasses(info.classes).slice(0, info.useClasses || 0);
@@ -106,7 +118,7 @@
 
   /** Shortest step that matches only `el` in the document, or null. */
   function uniqueStep(el, doc) {
-    var tag = el.tagName.toLowerCase();
+    var tag = tagOf(el.tagName);
     var id = stableId(el.id);
     if (id && count(doc, '#' + id) === 1) return '#' + id;
     var cls = stableClasses(classesOf(el));
@@ -145,13 +157,13 @@
   /** Selector for a picked element (see the header), or null. */
   function forElement(el, doc) {
     if (!el || el.nodeType !== 1 || !doc) return null;
-    var tag = el.tagName.toLowerCase();
+    var tag = tagOf(el.tagName);
     if (tag === 'html' || tag === 'body' || tag === 'head') return null;
     var own = uniqueStep(el, doc);
     if (own) return own;
     var parts = [], cur = el, depth = 0;
     while (cur && cur.nodeType === 1 && depth < MAX_DEPTH) {
-      var t = cur.tagName.toLowerCase();
+      var t = tagOf(cur.tagName);
       if (t === 'body' || t === 'html') { parts.unshift(t === 'html' ? 'html' : 'body'); break; }
       var u = depth > 0 ? uniqueStep(cur, doc) : null;
       if (u) { parts.unshift(u); break; }

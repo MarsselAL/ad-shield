@@ -75,7 +75,15 @@ function installBrowserStubs(opts) {
       getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
       appendChild: function (c) { c.parentNode = this; this.children.push(c); return c; },
       removeChild: function (c) { this.children = this.children.filter(function (x) { return x !== c; }); c.parentNode = null; return c; },
-      getElementsByTagName: function () { return []; }
+      getElementsByTagName: function () { return []; },
+      // Shadow root: kept for the tests as e.shadowForTest (a closed one is not on shadowRoot).
+      attachShadow: function (o) {
+        var sr = { mode: o && o.mode, host: this, children: [],
+          appendChild: function (c) { c.parentNode = this; this.children.push(c); return c; } };
+        this.shadowForTest = sr;
+        this.shadowRoot = sr.mode === 'open' ? sr : null;
+        return sr;
+      }
     };
     return e;
   }

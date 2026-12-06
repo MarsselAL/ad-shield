@@ -17,7 +17,7 @@ var manifest = JSON.parse(readFile('manifest.json'));
 var calls = { rulesets: [], dynamic: [], registered: [], unregistered: [], css: [], exec: [], toTabs: [], actionOptions: [] };
 var local = {}, session = {}, registered = [], dynamicRules = [], failDynamic = false;
 var storageListeners = [], messageListeners = [];
-var alarms = {}, alarmListeners = [];
+var alarms = {}, alarmListeners = [], removedListeners = [];
 
 function area(store, name) {
   return {
@@ -79,7 +79,7 @@ globalThis.chrome = {
   },
   tabs: {
     sendMessage: function (tabId, msg, opts) { calls.toTabs.push({ tabId: tabId, msg: msg, frameId: opts && opts.frameId }); return Promise.resolve(); },
-    onRemoved: { addListener: function () {} }
+    onRemoved: { addListener: function (fn) { removedListeners.push(fn); } }
   }
 };
 var fetched = [];
@@ -89,7 +89,7 @@ globalThis.fetch = function (url) {
   return Promise.resolve({ json: function () { return Promise.resolve(JSON.parse(readFile(path))); } });
 };
 
-loadSrc('src/config.js', 'src/shared/settings.js', 'src/shared/logger.js', 'src/shared/blocking.js', 'src/shared/userfilters.js', 'src/shared/sitemodes.js', 'src/shared/lists.js',
+loadSrc('src/config.js', 'src/shared/settings.js', 'src/shared/logger.js', 'src/shared/blocking.js', 'src/shared/userfilters.js', 'src/shared/pickertoken.js', 'src/shared/sitemodes.js', 'src/shared/lists.js',
   'src/background/autoconsent-shim.js', 'vendor/autoconsent/autoconsent.cjs.js', 'src/background/general.js');
 var B = __TAS__.blocking;
 // The whole packaged site data, merged from rules/cosmetic/site/ (index + shards).
@@ -349,20 +349,36 @@ test('messages from other extensions or without a tab are ignored', function () 
 });
 
 // ------------------------------------------------------------------ element picker / My filters
+var PT = __TAS__.pickerToken;
+var tokenSeq = 0;
+/** What the popup does when the user opens the picker: a fresh token for the tab's document. */
+function grant(tabId, documentId) {
+  var bytes = [];
+  tokenSeq++;
+  for (var i = 0; i < 16; i++) bytes.push((tokenSeq * 31 + i * 7) & 255);
+  var t = PT.create(bytes, documentId === undefined ? 'DOC-7' : documentId, Date.now());
+  session[PT.key(tabId === undefined ? 7 : tabId)] = t;
+  return t.token;
+}
+function pick(selector, token, sender) {
+  return send({ type: 'as-picker-save', selector: selector, token: token }, Object.assign({ documentId: 'DOC-7' }, sender || {}));
+}
+
 test('picker save: stored under the site key, CSS inserted into the top frame at once', function () {
   var before = calls.css.length;
-  return send({ type: 'as-picker-save', selector: '.while-off' }).then(function (resp) {
+  return pick('.while-off', grant()).then(function (resp) {
     assert.ok(resp.ok, 'master switch off: stored');
     assert.equal(calls.css.length, before, 'master switch off: nothing inserted');
     return chrome.storage.local.set({ settings: __TAS__.settings.defaults(), userFilters: {} }).then(flush);
   }).then(function () {
-    return send({ type: 'as-picker-save', selector: ' .my-ad ' });
+    return pick(' .my-ad ', grant());
   }).then(function (resp) {
     assert.deepEqual(resp, { ok: true, error: null });
-    assert.deepEqual(local.userFilters, { '1news.co.nz': ['.my-ad'] }, 'site taken from the tab URL, www. dropped');
+    assert.deepEqual(local.userFilters, { '1news.co.nz': ['.my-ad'] }, 'site taken from the frame URL, www. dropped');
     assert.equal(calls.css.length, before + 1);
     assert.deepEqual(calls.css[calls.css.length - 1], { target: { tabId: 7, frameIds: [0] }, css: '.my-ad{display:none!important}', origin: 'USER' });
-    return send({ type: 'as-picker-save', selector: '.my-ad' });
+    assert.equal(session[PT.key(7)], undefined, 'token used up');
+    return pick('.my-ad', grant());
   }).then(function (resp) {
     assert.ok(resp.ok, 'saving the same selector again is fine');
     assert.deepEqual(local.userFilters, { '1news.co.nz': ['.my-ad'] });
@@ -371,18 +387,84 @@ test('picker save: stored under the site key, CSS inserted into the top frame at
 
 test('picker save: bad selector, sub frame or allowlisted site', function () {
   var before = calls.css.length;
-  return send({ type: 'as-picker-save', selector: 'div{color:red}' }).then(function (resp) {
+  var tok = grant();
+  return pick('div{color:red}', tok).then(function (resp) {
     assert.equal(resp.ok, false);
     assert.includes(resp.error, 'Selector');
-    return send({ type: 'as-picker-save', selector: '.x' }, { frameId: 3 });
+    assert.equal(session[PT.key(7)].token, tok, 'refused selector: token kept so the user can fix it');
+    return pick('.x', tok, { frameId: 3 });
   }).then(function (resp) {
     assert.equal(resp.ok, false);
-    return send({ type: 'as-picker-save', selector: '.y' }, { tab: { id: 9, url: 'https://shop.off.example/' } });
+    return pick('.y', grant(9), { tab: { id: 9, url: 'https://shop.off.example/' }, url: 'https://shop.off.example/' });
   }).then(function (resp) {
     assert.ok(resp.ok, 'stored on an allowlisted site');
     assert.deepEqual(local.userFilters['shop.off.example'], ['.y']);
     assert.equal(calls.css.length, before, 'nothing inserted: bad selector, sub frame, allowlisted site');
     return chrome.storage.local.set({ userFilters: { '1news.co.nz': ['.my-ad'] } }).then(flush);
+  });
+});
+
+test('picker save (security): nothing saved without the popup\'s one-time token', function () {
+  var start = JSON.stringify(local.userFilters);
+  var cssBefore = calls.css.length;
+  delete session[PT.key(7)];
+  function refused(resp, what) {
+    assert.deepEqual(resp, { ok: false, error: 'Open the picker from the AdBrake button to save.' }, what);
+    assert.equal(JSON.stringify(local.userFilters), start, what + ': nothing stored');
+    assert.equal(calls.css.length, cssBefore, what + ': nothing inserted');
+  }
+  return send({ type: 'as-picker-save', selector: '.evil' }, { documentId: 'DOC-7' }).then(function (resp) {
+    refused(resp, 'picker never opened, no token');
+    var tok = grant();
+    return pick('.evil', tok.replace(/^./, tok.charAt(0) === 'a' ? 'b' : 'a'));
+  }).then(function (resp) {
+    refused(resp, 'wrong token');
+    return pick('.evil', undefined);
+  }).then(function (resp) {
+    refused(resp, 'token missing from the message');
+    return pick('.evil', session[PT.key(7)].token, { documentId: 'DOC-OTHER' });
+  }).then(function (resp) {
+    refused(resp, 'another document (the page navigated)');
+    return pick('.evil', session[PT.key(7)].token, { tab: { id: 8, url: 'https://www.1news.co.nz/' } });
+  }).then(function (resp) {
+    refused(resp, 'token of another tab');
+    var tok = grant();
+    session[PT.key(7)].exp = Date.now() - 1;
+    return pick('.evil', tok);
+  }).then(function (resp) {
+    refused(resp, 'expired');
+    var tok = grant();
+    return pick('.once', tok).then(function (r1) {
+      assert.ok(r1.ok, 'right token: saved');
+      return pick('.twice', tok);
+    });
+  }).then(function (resp) {
+    assert.deepEqual(resp, { ok: false, error: PT.REFUSED }, 'the same token again: single use');
+    assert.deepEqual(local.userFilters['1news.co.nz'], ['.my-ad', '.once']);
+    return chrome.storage.local.set({ userFilters: { '1news.co.nz': ['.my-ad'] } }).then(flush);
+  });
+});
+
+test('picker save (security): the site is the sending frame\'s URL, not the tab\'s', function () {
+  // The tab already moved on to another site while the picker's message was in flight.
+  return pick('.race', grant(), { tab: { id: 7, url: 'https://victim.example/' }, url: 'https://www.1news.co.nz/a' }).then(function (resp) {
+    assert.ok(resp.ok);
+    assert.deepEqual(local.userFilters['1news.co.nz'], ['.my-ad', '.race']);
+    assert.equal(local.userFilters['victim.example'], undefined, 'not filed under the tab URL');
+    return pick('.x', grant(), { url: 'chrome-extension://abc/page.html' });
+  }).then(function (resp) {
+    assert.deepEqual(resp, { ok: false, error: 'Not a web page.' });
+    return chrome.storage.local.set({ userFilters: { '1news.co.nz': ['.my-ad'] } }).then(flush);
+  });
+});
+
+test('picker token: removed with the tab', function () {
+  grant(31);
+  session['page:31'] = { t: 1, hidden: 0, rejected: 0 };
+  removedListeners.forEach(function (fn) { fn(31); });
+  return flush().then(function () {
+    assert.equal(session[PT.key(31)], undefined);
+    assert.equal(session['page:31'], undefined);
   });
 });
 
