@@ -27,6 +27,11 @@
   var config = {
     version: '2.0.6',
 
+    // The project's source repository. The popup's "Report a problem" panel opens
+    // <repoUrl>/issues/new with the report filled in, only when the user presses "Open GitHub
+    // issue" (src/shared/report.js). Same address as README.md and docs/index.html.
+    repoUrl: 'https://github.com/MarsselAL/ad-shield',
+
     // Namespaced key used on every message we exchange (worker <-> page, page <-> bridge).
     // Our own choice; anything not carrying this key is ignored and passed through.
     messageKey: '__tas_v1',

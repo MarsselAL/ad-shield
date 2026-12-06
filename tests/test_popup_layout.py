@@ -8,7 +8,12 @@ in light and dark, and with the occasional support note shown. For each it check
   - no visible element's box leaves its panel (screen-reader-only text aside), and no panel
     leaves the popup;
   - the support panel's Phone, USDC and BTC tabs are on screen and clickable (elementFromPoint),
-    and each one shows its view (QR code; address and Copy for the coins) fully inside the popup.
+    and each one shows its view (QR code; address and Copy for the coins) fully inside the popup;
+  - "Report a problem" (normal, YouTube and Twitch tabs, light and dark): the panel replaces both
+    panels, nothing scrolls or is cut off, every control is reachable, the preview shows the
+    hostname only (the full address after ticking it), the video block only on YouTube / Twitch,
+    the page is asked for the player state only after "Report" is pressed, and Back restores the
+    popup.
 
 The last point is what failed on Twitch in 2.0.3: the Twitch section made the grid row taller than
 the popup, the support panel stretched with it, and its crypto section ended up below the bottom
@@ -30,12 +35,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
 import live_test as lt  # noqa: E402
 
 # chrome.* stand-ins. ?twitch=1: the current tab is a Twitch channel with the page script loaded;
+# ?youtube=1: a YouTube video (the report's player probe answers; window.__probes counts the calls);
 # ?highlight=1: the occasional support note is due. Counts are made up; no address or link here
 # (src/shared/donate.js supplies them).
 STUB = r"""
 (function () {
   var q = new URLSearchParams(location.search);
-  var twitch = q.has('twitch'), highlight = q.has('highlight');
+  var twitch = q.has('twitch'), highlight = q.has('highlight'), youtube = q.has('youtube');
+  window.__probes = 0;
+  var tabUrl = twitch ? 'https://www.twitch.tv/somechannel' : youtube ? 'https://www.youtube.com/watch?v=abcdefghijk&t=42'
+    : 'https://news.example.com/world/today?id=12345';
   var DAY = 86400000;
   var store = {
     adbrakeInstalledAt: Date.now() - 40 * DAY,
@@ -55,7 +64,7 @@ STUB = r"""
     runtime: { getManifest: function () { return { version: '2.0.3' }; }, openOptionsPage: noop, lastError: undefined,
       sendMessage: function (m) { return Promise.resolve(m && m.type === 'popup-get-state' && twitch ? twState : null); },
       getURL: function (p) { return p; }, onMessage: { addListener: noop } },
-    tabs: { query: function () { return Promise.resolve([{ id: 7, url: twitch ? 'https://www.twitch.tv/somechannel' : 'https://news.example.com/world/today' }]); },
+    tabs: { query: function () { return Promise.resolve([{ id: 7, url: tabUrl }]); },
       create: function () { return Promise.resolve({}); }, reload: noop,
       sendMessage: function (a, b, c, cb) { cb && cb(twitch ? { pageHooked: true, degraded: [] } : null); } },
     storage: {
@@ -65,7 +74,12 @@ STUB = r"""
       onChanged: { addListener: noop }
     },
     declarativeNetRequest: { getMatchedRules: function () { return Promise.resolve({ rulesMatchedInfo: infos() }); } },
-    scripting: { executeScript: function () { return Promise.resolve(); } }
+    scripting: { executeScript: function (o) {
+      if (!o || o.world !== 'MAIN') return Promise.resolve();
+      window.__probes++;
+      return Promise.resolve([{ result: { player: true, video: true, state: 1, adShowing: false, live: false, errorCode: 0,
+        errorScreen: false, adblockWall: false, paused: false, ended: false, readyState: 4 } }]);
+    } }
   };
 })();
 """
@@ -253,6 +267,81 @@ class PopupLayout(unittest.TestCase):
                 if dark:
                     self.assertEqual(ev(CONTRAST_JS)["bad"], [], label + " with " + key + ": text below 4.5:1 in dark")
         return w, h
+
+    REPORT_PARTS = ("report-back", "kind-ad", "kind-broken", "kind-other", "report-note", "rf-site", "rf-url", "rf-version",
+                    "rf-browser", "rf-mode", "rf-counts", "report-preview", "report-copy", "report-issue")
+
+    def resize_to_content(self, sid):
+        self.cdp.send("Emulation.setDeviceMetricsOverride", {"width": 800, "height": 40, "deviceScaleFactor": 1, "mobile": False}, session=sid)
+        time.sleep(0.3)
+        w, h = self.cdp.evaluate(sid, SIZE_JS)
+        self.cdp.send("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False}, session=sid)
+        time.sleep(0.3)
+        return w, h
+
+    def check_report(self, query, dark, video):
+        sid, w0, h0 = self.open(query, dark)
+        ev = lambda js: self.cdp.evaluate(sid, js)  # noqa: E731
+        label = "report %s %s" % (query or "normal tab", "dark" if dark else "light")
+        self.assertEqual(ev("window.__probes"), 0, label + ": nothing read from the page before Report is pressed")
+        self.assertEqual(ev(REACH_JS + "('report-open')"), "", label + ": Report button reachable")
+        ev("document.getElementById('report-open').click()")
+        time.sleep(0.5)
+        w, h = self.resize_to_content(sid)
+        label += " (%dx%d)" % (w, h)
+        self.assertLessEqual(w, 800, label)
+        self.assertLessEqual(h, 600, label)
+        self.assertLessEqual(abs(h - h0), 2, label + ": the popup keeps its height (%d before)" % h0)
+        self.assertEqual(ev("[...document.querySelectorAll('.panel')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.id)"),
+                         ["report"], label + ": only the report panel is shown")
+        self.assertEqual(ev(CHECK_JS), [], label)
+        self.check_frame(ev(FRAME_JS), label)
+        for part in self.REPORT_PARTS + (("rf-video",) if video else ()):
+            self.assertEqual(ev(REACH_JS + "(%r)" % part), "", label + ": " + part)
+        self.assertEqual(ev("!document.getElementById('rf-video-row').hidden"), bool(video), label + ": video tick box only on video sites")
+        self.assertEqual(ev("window.__probes"), 1 if video else 0, label + ": player probe once, on video sites only")
+        text = ev("document.getElementById('report-preview').textContent")
+        self.assertIn("AdBrake problem report: Ad got through", text, label)
+        self.assertEqual("Video (" in text, bool(video), label + ": video block")
+        if video == "youtube":
+            self.assertIn("- Site: www.youtube.com\n", text, label)
+            self.assertIn("Video (YouTube): playing (state 1)", text, label)
+            self.assertNotIn("abcdefghijk", text, label + ": no video id")
+        if video == "twitch":
+            self.assertIn("- Site: www.twitch.tv\n", text, label)
+            self.assertIn("AdBrake Twitch: active; ads on this tab 3", text, label)
+            self.assertNotIn("somechannel", text, label + ": no channel name")
+        self.assertEqual(ev("(() => { const p = document.getElementById('report-preview'); return p.scrollHeight <= p.clientHeight; })()"),
+                         True, label + ": the preview fits without scrolling")
+        if dark:
+            self.assertEqual(ev(CONTRAST_JS)["bad"], [], label + ": text below 4.5:1 in dark")
+        if not video:
+            self.assertIn("- Site: news.example.com\n", text, label)
+            self.assertNotIn("/world", text, label)
+            ev("document.getElementById('rf-url').click(); document.getElementById('kind-broken').click()")
+            time.sleep(0.2)
+            text = ev("document.getElementById('report-preview').textContent")
+            self.assertIn("- Site: https://news.example.com/world/today?id=12345\n", text, label + ": full address after ticking it")
+            self.assertIn("report: Site broken", text, label)
+            ev("document.getElementById('rf-counts').click()")
+            time.sleep(0.2)
+            self.assertNotIn("Blocked on this tab", ev("document.getElementById('report-preview').textContent"), label + ": unticked line gone")
+            self.assertEqual(ev(CHECK_JS), [], label + " after changes")
+        ev("document.getElementById('report-back').click()")
+        time.sleep(0.4)
+        w2, h2 = self.resize_to_content(sid)
+        self.assertEqual(ev("document.getElementById('report').hidden"), True, label + ": Back closes it")
+        self.assertEqual((w2, h2), (w0, h0), label + ": the popup is as before")
+        self.assertEqual(ev(CHECK_JS), [], label + " after Back")
+
+    def test_report_view_light_and_dark(self):
+        for dark in (False, True):
+            with self.subTest(dark=dark, tab="normal"):
+                self.check_report("", dark, None)
+            with self.subTest(dark=dark, tab="youtube"):
+                self.check_report("?youtube=1", dark, "youtube")
+            with self.subTest(dark=dark, tab="twitch"):
+                self.check_report("?twitch=1", dark, "twitch")
 
     def check_frame(self, f, label):
         g = f["gutters"]

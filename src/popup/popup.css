@@ -17,6 +17,10 @@ body { width: 630px; min-height: 0; max-height: 600px; padding: var(--gutter); }
 .layout { display: grid; grid-template-columns: 334px 275px; gap: var(--gutter); align-items: stretch; }
 .layout.single { grid-template-columns: 1fr; }
 body:has(.layout.single) { width: 348px; }
+/* "Report a problem" replaces both panels with one full-width panel (popup.js adds .reporting) */
+.layout.reporting { grid-template-columns: 1fr; }
+.layout.reporting > .main-panel, .layout.reporting > .support { display: none; }
+body:has(.layout.reporting) { width: 630px; }
 
 /* The two panels: clear glass with a 0.5 px hairline edge and a 1 px highlight along the top
    (no specular rim, no large drop shadow: they sit on the window, they do not float above it) */
@@ -76,6 +80,25 @@ header { padding: 0 2px; }
 .icon-btn:hover { color: var(--accent-text); text-decoration: none; transform: rotate(60deg); box-shadow: var(--card-shadow-hover), var(--gloss); }
 .icon-btn:active { transform: rotate(60deg) scale(0.92); }
 .icon-btn .ico { width: 17px; height: 17px; }
+.head-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+/* "Report" in the header: a small glass capsule beside the Settings button */
+.head-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  color: var(--fg);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.7));
+  border: 1px solid var(--card-edge);
+  box-shadow: var(--card-shadow), var(--gloss);
+  font-size: 12px;
+  font-weight: 600;
+}
+.head-pill .ico { width: 15px; height: 15px; color: var(--accent); }
+.head-pill:hover { color: var(--accent-text); }
+.head-pill[hidden] { display: none; }
 
 .small { font-size: 11px; margin: 3px 0 0; }
 
@@ -622,4 +645,89 @@ header { padding: 0 2px; }
   .copy { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 138, 145, 0.28); }
   .copy:hover { background: rgba(255, 255, 255, 0.07); }
   .copy.copied { border-color: rgba(76, 217, 100, 0.35); }
+}
+
+/* ------------------------------------------------------------------ Report a problem
+   One panel in place of both (the popup keeps its height: popup.js sets min-height). Left: kind,
+   note and one tick box per line; right: the exact text, Copy and Open GitHub issue. */
+.report { gap: 12px; }
+.report[hidden] { display: none; }
+.report > * { animation: rise 420ms var(--spring) both; }
+.report-head { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
+.back-btn { flex: none; padding: 0; }
+.back-btn:hover { transform: translateX(-2px); }
+.back-btn:active { transform: translateX(-2px) scale(0.92); }
+.report-head-text { min-width: 0; }
+.report h2 { margin: 0; font-family: var(--font-display); font-size: 15px; line-height: 1.25; font-weight: 700; color: var(--fg); text-transform: none; letter-spacing: -0.025em; }
+.report-sub { margin: 1px 0 0; font-size: 11px; line-height: 1.35; }
+.report-body { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 12px; flex: 1 1 auto; min-height: 0; }
+.report-form, .report-out { display: flex; flex-direction: column; gap: 7px; min-width: 0; min-height: 0; }
+.field-label { display: block; margin: 2px 2px 0; padding: 0; font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; }
+.field-label .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.kinds { grid-auto-flow: row; grid-template-columns: 1.45fr 1.15fr 0.8fr; }
+.kinds .seg-thumb { width: var(--seg-w, 33%); transform: translateX(var(--seg-x, 0)); transition: transform 520ms var(--spring), width 520ms var(--spring); }
+.kinds .seg-btn { padding: 5px 4px; font-size: 11.5px; white-space: nowrap; }
+.seg-btn[aria-checked="true"] { color: var(--accent-text); }
+.note {
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  margin: 0;
+  padding: 7px 9px;
+  font: 12px/1.4 var(--font);
+  color: var(--fg);
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+}
+.note::placeholder { color: var(--muted); opacity: 0.85; }
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 6px 9px 7px;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-inner);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.56) 100%);
+  box-shadow: var(--card-shadow), var(--gloss);
+}
+.checks legend { float: left; width: 100%; margin: 0 0 3px; }
+.check { display: flex; align-items: center; gap: 8px; min-height: 21px; font-size: 12px; cursor: pointer; }
+.check[hidden] { display: none; }
+.check.sub { padding-left: 22px; }
+.check input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.check input:disabled { cursor: default; }
+.check:has(input:disabled) { color: var(--muted); cursor: default; }
+.preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 9px 10px;
+  overflow: auto;
+  font: 10.5px/1.5 var(--mono);
+  letter-spacing: -0.01em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  scrollbar-width: thin;
+}
+.preview:focus-visible { box-shadow: var(--ring); }
+.report-actions { display: flex; gap: 6px; }
+.report-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 1 0; min-width: 0; padding: 7px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.report-actions .ico { width: 14px; height: 14px; }
+.copy-report { color: var(--accent-text); }
+.copy-report.copied { color: var(--ok); }
+.copy-report.copied .ico { display: none; }
+.copy-report.copied span { animation: rise var(--dur-slow) var(--ease) both; }
+.report-hint { margin: 0 2px; font-size: 10.5px; line-height: 1.4; }
+
+@media (prefers-color-scheme: dark) {
+  .head-pill { background: rgba(255, 255, 255, 0.08); }
+  .head-pill .ico { color: var(--accent-text); }
+  .checks { background: rgba(255, 255, 255, 0.05); }
+  .seg-btn[aria-checked="true"] { color: var(--fg); }
 }

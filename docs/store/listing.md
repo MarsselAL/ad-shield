@@ -30,6 +30,7 @@ WHAT IT DOES
 PRIVACY
 • No telemetry, no analytics, no accounts, no remote configuration, no remote code. Nothing you browse is sent to the developer; there is no developer server.
 • Settings, your site list and your own filters stay in your browser.
+• "Report a problem" in the popup is opt-in: nothing is collected or sent unless you press it. You see the exact text, can remove any line, then copy it or open a pre-filled GitHub issue that you submit yourself. AdBrake sends nothing.
 • The only network requests AdBrake makes itself: the weekly download of three public filter lists from their official hosts (can be turned off), and, on a supported live-streaming site, requests to that site's own servers for an ad-free copy of the stream you are watching.
 • The weekly update downloads plain-text filter lists and turns them into blocking rules: data, not code. All program code is in the package.
 • Check it yourself: the service worker's Network tab (chrome://extensions, Developer mode, "Inspect views") shows every request AdBrake makes. The source code and a step-by-step check are linked below.
