@@ -25,7 +25,7 @@ it; if not, do what it says.
   selectors or script settings, update the "today:" sentence in `privacy-policy.md` and `permissions.md`.
 - [ ] **Manifest `description`** (becomes the store summary) is the "Summary" line of `listing.md`. The old one says
   "no remote config", which is no longer true.
-- [ ] **Popup tagline** (`src/popup/popup.html`) no longer says "faster". It should read "A cleaner and safer web.",
+- [ ] **Popup tagline** (`src/popup/popup.html`) no longer says "faster". It reads "Blocks ads and trackers. Warns about scams.",
   which is what the screenshots already show.
 - [ ] **Screenshots** match the final popup and settings page; if either changed: `python3 -I tools/store_shots.py`
   (use a copy of the repo, so that Chrome's `_metadata/` folder does not land in your checkout).

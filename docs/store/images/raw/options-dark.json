@@ -27,34 +27,34 @@
   "x": 40,
   "y": 1257.828125,
   "width": 680,
-  "height": 190.015625
+  "height": 489.703125
  },
  "More settings": {
   "x": 40,
-  "y": 1465.84375,
+  "y": 1765.53125,
   "width": 680,
   "height": 284
  },
  "Sites where blocking is off": {
   "x": 40,
-  "y": 1767.84375,
+  "y": 2067.53125,
   "width": 680,
   "height": 319.109375
  },
  "My filters": {
   "x": 40,
-  "y": 2104.953125,
+  "y": 2404.640625,
   "width": 680,
   "height": 379.859375
  },
  "What was blocked on a tab": {
   "x": 40,
-  "y": 2502.8125,
+  "y": 2802.5,
   "width": 680,
   "height": 275.265625
  },
  "_page": {
   "width": 760,
-  "height": 2826
+  "height": 3126
  }
 }

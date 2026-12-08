@@ -8,10 +8,9 @@ Copy each block into the dashboard's **Store listing** tab. Same text works for 
 
 ## Summary / short description (max 132 characters)
 ```
-Free, open-source ad, tracker, cookie-banner and video-ad blocker with phishing warnings. No telemetry, no tracking.
+Free, open-source ad, tracker, cookie-banner and video-ad blocker with scam warnings. No telemetry, no remote code.
 ```
-(115 characters. The Web Store takes the summary from the manifest `description`, which must be set to exactly this
-line in the release build: see `SUBMIT-NOW.md`, "TODO-confirm".)
+(115 characters. The Web Store takes the summary from the manifest `description`, which is set to exactly this line.)
 
 ## Detailed description (plain text; paste as is)
 ```

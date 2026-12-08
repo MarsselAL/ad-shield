@@ -27,58 +27,58 @@
   "x": 40,
   "y": 1479.828125,
   "width": 680,
-  "height": 208.140625
+  "height": 489.703125
  },
  "More settings": {
   "x": 40,
-  "y": 1705.96875,
+  "y": 1987.53125,
   "width": 680,
   "height": 338
  },
  "Sites where blocking is off": {
   "x": 40,
-  "y": 2061.96875,
+  "y": 2343.53125,
   "width": 680,
   "height": 339.359375
  },
  "My filters": {
   "x": 40,
-  "y": 2419.328125,
+  "y": 2700.890625,
   "width": 680,
   "height": 379.859375
  },
  "Twitch": {
   "x": 40,
-  "y": 2817.1875,
+  "y": 3098.75,
   "width": 680,
   "height": 567.515625
  },
  "Twitch backup stream order": {
   "x": 40,
-  "y": 3402.703125,
+  "y": 3684.265625,
   "width": 680,
   "height": 339.359375
  },
  "What was blocked on a tab": {
   "x": 40,
-  "y": 3760.0625,
+  "y": 4041.625,
   "width": 680,
   "height": 275.265625
  },
  "Statistics": {
   "x": 40,
-  "y": 4053.328125,
+  "y": 4334.890625,
   "width": 680,
   "height": 106.203125
  },
  "Filter lists": {
   "x": 40,
-  "y": 4177.53125,
+  "y": 4459.09375,
   "width": 680,
   "height": 492.578125
  },
  "_page": {
   "width": 760,
-  "height": 4718
+  "height": 5000
  }
 }

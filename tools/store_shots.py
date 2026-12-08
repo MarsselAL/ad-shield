@@ -103,8 +103,6 @@ def capture(out_raw, site):
             cdp.evaluate(sid, """(() => {
                 document.getElementById('site-host').textContent = 'news.example.com';
                 document.querySelector('#support-link span').textContent = 'Support AdBrake \u2197';
-                // No speed claim in store images (docs/store/SUBMIT-NOW.md, TODO-confirm).
-                document.querySelector('.tagline').textContent = 'A cleaner and safer web.';
             })()""")
             time.sleep(0.8)
             box = cdp.evaluate(sid, "(() => { const r = document.body.getBoundingClientRect();"

@@ -19,7 +19,7 @@ All screenshots are compositions of **real captures** of the extension at 2.0.7 
 page), taken by `python3 -I tools/store_shots.py` in headless Chrome with the unpacked extension.
 The popup numbers are what it really counted on a news front page (edition.cnn.com) that run.
 In the popup captures the page's host reads news.example.com, the tip button reads "Support AdBrake" and the
-tagline reads "A cleaner and safer web." (no speed claim; `SUBMIT-NOW.md`, TODO-confirm). In the store variant of the settings page the rows that name YouTube/Twitch and the USDC/BTC
+tagline reads "Blocks ads and trackers. Warns about scams." (no speed claim; `SUBMIT-NOW.md`, TODO-confirm). In the store variant of the settings page the rows that name YouTube/Twitch and the USDC/BTC
 addresses are hidden (`review-risks.md` risk 6), and "My filters" holds three example rules saved
 through the page's own Save button. No other edits. Re-run the tool to refresh them;
 `docs/store/images/src/make_pages.py` holds the headlines and layout, `raw/` the captures.
