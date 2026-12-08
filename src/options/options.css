@@ -163,6 +163,9 @@ code { font: 12px var(--mono); padding: 1px 6px; border-radius: 6px; color: #8f1
 .opt-ico .ico { width: 19px; height: 19px; stroke-width: 1.7; }
 .opt:hover .opt-ico, .nav-row:hover .opt-ico { color: var(--accent-text); transform: scale(1.08); }
 .opt > div { flex: 1; min-width: 0; }
+.opt.sub { padding-left: 58px; }
+.opt.sub.off { opacity: 0.5; }
+#ss-forget-row[hidden] { display: none; }
 .opt { justify-content: flex-start; }
 
 /* Navigation rows with a chevron */

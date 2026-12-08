@@ -1,7 +1,8 @@
 /*
- * Options page: the Scam shield switch (chrome.storage.local "scamShield".enabled) and the
- * remembered "Continue anyway" sites ("scamShieldAllow" and, for lookalike warnings,
- * "scamShieldAllowLook"; src/shared/scamshield.js).
+ * Options page: the Scam shield switch (chrome.storage.local "scamShield".enabled), one switch
+ * per feature ("scamShield".phishing / lookalike / clickfix / wallet; disabled while the shield
+ * is off) and the remembered "Continue anyway" sites ("scamShieldAllow" and, for lookalike
+ * warnings, "scamShieldAllowLook"; src/shared/scamshield.js).
  */
 /* global chrome */
 (function () {
@@ -14,7 +15,13 @@
 
   function render() {
     Array.prototype.forEach.call(document.querySelectorAll('input[data-sskey]'), function (el) {
-      el.checked = !!shield[el.getAttribute('data-sskey')];
+      var key = el.getAttribute('data-sskey');
+      el.checked = !!shield[key];
+      if (key !== 'enabled') {
+        el.disabled = !shield.enabled;           // the feature switches only count while the shield is on
+        var row = el.closest('.opt');
+        if (row) row.classList.toggle('off', !shield.enabled);
+      }
     });
     $('ss-allowed').textContent = allow.length ? 'Sites you chose to open anyway: ' + allow.join(', ') + '.' : '';
     $('ss-forget-row').hidden = !allow.length;

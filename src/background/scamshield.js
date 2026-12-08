@@ -24,7 +24,7 @@
  * skipped while the lookalike switch, the shield or AdBrake is off, and for the sites in
  * "scamShieldAllowLook".
  *
- * In-page features (ClickFix guard): their content scripts (src/shared/scamshield.js
+ * In-page features (ClickFix guard, wallet warnings): their content scripts (src/shared/scamshield.js
  * scriptPlan, ids "ss-*") are registered with chrome.scripting.registerContentScripts while
  * they are on and unregistered when they, the shield or AdBrake are switched off; checked at
  * every worker start, on install and on every change of "scamShield" or "settings".

@@ -154,8 +154,24 @@
       <h2>Scam shield</h2>
       <div class="opt row">
         <span class="opt-ico" aria-hidden="true"><svg class="ico"><use href="#i-shield"/></svg></span>
-        <div><strong>Warn before phishing sites</strong><p class="muted">Before a page opens, checks its site against a list of known phishing sites built into AdBrake (Phishing.Database and MetaMask eth-phishing-detect) and shows a warning instead. Nothing is sent anywhere. <span id="ss-allowed"></span></p></div>
-        <label class="switch"><input type="checkbox" data-sskey="enabled" aria-label="Warn before phishing sites"><span class="track"></span></label>
+        <div><strong>Scam shield</strong><p class="muted">Warnings before scams: the checks below run on this device and nothing is sent anywhere. Off turns them all off. <span id="ss-allowed"></span></p></div>
+        <label class="switch"><input type="checkbox" data-sskey="enabled" aria-label="Scam shield"><span class="track"></span></label>
+      </div>
+      <div class="opt row sub">
+        <div><strong>Phishing sites</strong><p class="muted">Before a page opens, checks its site against a list of known phishing sites built into AdBrake (Phishing.Database and MetaMask eth-phishing-detect) and shows a warning instead.</p></div>
+        <label class="switch"><input type="checkbox" data-sskey="phishing" aria-label="Warn before phishing sites"><span class="track"></span></label>
+      </div>
+      <div class="opt row sub">
+        <div><strong>Lookalike addresses</strong><p class="muted">Warns before a site whose address imitates a well-known brand, such as paypa1.com, a Cyrillic "а" in apple.com, or metamask-verify.io.</p></div>
+        <label class="switch"><input type="checkbox" data-sskey="lookalike" aria-label="Warn before lookalike addresses"><span class="track"></span></label>
+      </div>
+      <div class="opt row sub">
+        <div><strong>Fake "verify you are human" commands</strong><p class="muted">Warns when a page puts a Run, Terminal or PowerShell command into your clipboard, the trick of fake CAPTCHA pages.</p></div>
+        <label class="switch"><input type="checkbox" data-sskey="clickfix" aria-label="Warn about commands put into the clipboard"><span class="track"></span></label>
+      </div>
+      <div class="opt row sub">
+        <div><strong>Risky wallet requests</strong><p class="muted">Before a crypto wallet opens, warns about requests that can empty it: unlimited approvals, permits, approval for all NFTs and blind signatures.</p></div>
+        <label class="switch"><input type="checkbox" data-sskey="wallet" aria-label="Warn about risky wallet requests"><span class="track"></span></label>
       </div>
       <div class="row" id="ss-forget-row" hidden>
         <button id="ss-forget" type="button">Forget sites I continued to</button>
