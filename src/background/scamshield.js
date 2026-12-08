@@ -17,6 +17,11 @@
  * phishing check or the master switch is off: no lookup and no data load. The data is loaded
  * once per worker start, on the first page to check (a header and index parse, no decoding).
  *
+ * In-page features (ClickFix guard): their content scripts (src/shared/scamshield.js
+ * scriptPlan, ids "ss-*") are registered with chrome.scripting.registerContentScripts while
+ * they are on and unregistered when they, the shield or AdBrake are switched off; checked at
+ * every worker start, on install and on every change of "scamShield" or "settings".
+ *
  * Messages from the warning page (sender must be that page of this extension):
  *   ss-allow {entry}  "Continue anyway": adds the listed name to chrome.storage.local
  *                     "scamShieldAllow" (written here only, so the next check already sees it)
@@ -137,6 +142,7 @@
       cache = null;
       recent = {};
     }
+    if (changes[SS.STORAGE_KEY] || changes[SETTINGS_KEY]) syncScripts();
   });
 
   chrome.runtime.onInstalled.addListener(function () {
@@ -144,8 +150,38 @@
       var o = {};
       o[SS.STORAGE_KEY] = SS.normalize(r[SS.STORAGE_KEY]);
       return chrome.storage.local.set(o);
-    }).catch(function () {});
+    }).catch(function () {}).then(syncScripts);
   });
+
+  // ---------------------------------------------------------------- in-page feature scripts
+  var scriptsChain = Promise.resolve();
+
+  function scriptSig(list) {
+    return JSON.stringify((list || []).map(function (x) {
+      return [x.id, x.js || [], x.world || 'ISOLATED', x.matches || [], !!x.allFrames, !!x.matchOriginAsFallback];
+    }).sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }));
+  }
+
+  /** Register exactly the "ss-*" scripts of scriptPlan (nothing when they are already right). */
+  function syncScripts() {
+    var sc = chrome.scripting;
+    if (!sc || typeof sc.registerContentScripts !== 'function') return Promise.resolve();
+    scriptsChain = scriptsChain.then(function () {
+      return Promise.all([chrome.storage.local.get([SS.STORAGE_KEY, SETTINGS_KEY]), sc.getRegisteredContentScripts()]).then(function (res) {
+        var plan = SS.scriptPlan(res[0][SS.STORAGE_KEY], res[0][SETTINGS_KEY]);
+        var ours = (res[1] || []).filter(function (x) { return x.id.indexOf(SS.SCRIPT_PREFIX) === 0; });
+        if (scriptSig(ours) === scriptSig(plan)) return undefined;
+        var ids = ours.map(function (x) { return x.id; });
+        return (ids.length ? sc.unregisterContentScripts({ ids: ids }) : Promise.resolve()).then(function () {
+          if (!plan.length) return undefined;
+          return sc.registerContentScripts(plan);
+        }).then(function () {
+          log.debug('scam shield scripts:', plan.map(function (x) { return x.id; }).join(', ') || 'none');
+        });
+      });
+    }).catch(function (e) { log.warn('scam shield scripts not registered', e && e.message); });
+    return scriptsChain;
+  }
 
   function fromWarningPage(sender) {
     return sender && sender.id === chrome.runtime.id && typeof sender.url === 'string' &&
@@ -176,5 +212,7 @@
     return true;
   });
 
-  ns.scamShieldBg = { check: check, loadData: loadData };
+  syncScripts();
+
+  ns.scamShieldBg = { check: check, loadData: loadData, syncScripts: syncScripts };
 })();

@@ -6,12 +6,18 @@
  * src/background/scamshield.js.
  *
  * chrome.storage.local:
- *   "scamShield"      { enabled, phishing }: enabled = the whole shield (options page switch),
- *                     phishing = the phishing-list check; both default true, a missing or
- *                     invalid key takes its default (older installs get the shield on).
+ *   "scamShield"      { enabled, phishing, clickfix }: enabled = the whole shield (options page
+ *                     switch), phishing = the phishing-list check, clickfix = the ClickFix /
+ *                     fake-CAPTCHA clipboard guard (src/content/clickfix-main.js + scamguard.js);
+ *                     all default true, a missing or invalid key takes its default (older
+ *                     installs get the shield on).
  *   "scamShieldAllow" sorted list of listed names the user chose "Continue anyway" for; a page
  *                     whose host is one of them or under one is never flagged again.
  * The master switch (settings.enabled, src/shared/settings.js) turns the shield off too.
+ *
+ * scriptPlan(): the content scripts of the in-page features, registered by
+ * src/background/scamshield.js with chrome.scripting.registerContentScripts (ids "ss-*"), only
+ * for the features that are on: nothing at all while the shield or AdBrake is off.
  */
 (function (root) {
   'use strict';
@@ -25,9 +31,11 @@
   var MAX_URL = 8192;
   var HOST_RE = /^[a-z0-9_-]+(\.[a-z0-9_-]+)+$/;
   var SOURCES = ['Phishing.Database', 'MetaMask eth-phishing-detect'];
+  var SCRIPT_PREFIX = 'ss-';
+  var WEB = ['http://*/*', 'https://*/*'];
 
   function defaults() {
-    return { enabled: true, phishing: true };
+    return { enabled: true, phishing: true, clickfix: true };
   }
 
   /** Stored (possibly missing or corrupt) value -> valid settings; never throws. */
@@ -44,6 +52,32 @@
     var s = normalize(shield);
     var master = !settings || typeof settings !== 'object' || settings.enabled !== false;
     return master && s.enabled && s.phishing;
+  }
+
+  function masterOn(shield, settings) {
+    var master = !settings || typeof settings !== 'object' || settings.enabled !== false;
+    return master && normalize(shield).enabled;
+  }
+
+  function script(id, files, world) {
+    var o = { id: id, js: files, matches: WEB.slice(), allFrames: true, matchOriginAsFallback: true,
+      runAt: 'document_start', persistAcrossSessions: true };
+    if (world) o.world = world;
+    return o;
+  }
+
+  /**
+   * The registered content scripts for the in-page features that are on (see the header): the
+   * MAIN-world hook of each feature, then the ISOLATED-world guard that decides and warns.
+   */
+  function scriptPlan(shield, settings) {
+    if (!masterOn(shield, settings)) return [];
+    var s = normalize(shield);
+    var plan = [];
+    if (s.clickfix) plan.push(script('ss-clickfix', ['src/content/clickfix-main.js'], 'MAIN'));
+    if (!plan.length) return plan;
+    plan.push(script('ss-guard', ['src/shared/clickfix.js', 'src/content/scamguard.js']));
+    return plan;
   }
 
   /** A listed-name-like host (lowercase ASCII, two or more labels, not an IPv4 address) or null. */
@@ -143,7 +177,10 @@
     PAGE_PATH: PAGE_PATH,
     MAX_ALLOW: MAX_ALLOW,
     SOURCES: SOURCES,
+    SCRIPT_PREFIX: SCRIPT_PREFIX,
     defaults: defaults,
+    masterOn: masterOn,
+    scriptPlan: scriptPlan,
     normalize: normalize,
     phishingOn: phishingOn,
     validHost: validHost,

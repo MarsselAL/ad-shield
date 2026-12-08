@@ -10,7 +10,7 @@ Extensions.loadUnpacked, because branded Chrome 137+ ignores --load-extension
 Modes
   --smoke
       No Twitch traffic. Loads the extension, checks the service worker (only the general
-      as-* content scripts registered, manifest Twitch content scripts present, enabled DNR
+      as-* and the default Scam shield ss-* content scripts registered, manifest Twitch content scripts present, enabled DNR
       rulesets, testMatchOutcome for an ad / tracker / tracking-cookie request, on/off switch), opens the popup and options pages via chrome-extension:// URLs, runs the
       MAIN-world code on about:blank, collects console errors and exceptions, prints PASS/FAIL.
   --live CHANNEL [--minutes N] [--vod URL] [--switch-to CHANNEL2] [--compare-without-extension]
@@ -516,6 +516,8 @@ SW_STATE_JS = """
 })()
 """
 
+# Scam shield in-page features on by default (src/shared/scamshield.js scriptPlan).
+SCAM_SCRIPTS = ["ss-clickfix", "ss-guard"]
 GENERAL_SCRIPTS = ["as-clickguard", "as-css-ads", "as-css-ads-exc", "as-css-ads-top", "as-css-cookies", "as-css-cookies-exc", "as-css-popunder",
                    "as-css-youtube", "as-gpc", "as-scriptlets", "as-site"]
 DEFAULT_RULESETS = ["ads_1", "ads_curated", "ads_surrogates", "client_ads", "cookie_strip", "cookies_1", "gpc", "privacy_1", "privacy_curated",
@@ -777,14 +779,16 @@ def run_smoke(args):
             st = None
             for _ in range(20):  # install handling (settings defaults, ruleset sync) is asynchronous
                 st = cdp.evaluate(sw_sid, SW_STATE_JS)
-                if st and len(st.get("scripts") or []) == len(GENERAL_SCRIPTS) and st.get("rulesets") and st.get("enabled") is not None:
+                if st and len(st.get("scripts") or []) == len(GENERAL_SCRIPTS) + len(SCAM_SCRIPTS) and st.get("rulesets") and st.get("enabled") is not None:
                     break
                 time.sleep(0.25)
             report["sw_state_initial"] = st
             check("manifest version %s" % EXPECTED_VERSION, st and st.get("version") == EXPECTED_VERSION, st and st.get("version"))
-            ids = sorted(s["id"] for s in st.get("scripts", [])) if st else None
+            ids = sorted(s["id"] for s in st.get("scripts", []) if not s["id"].startswith("ss-")) if st else None
             check("only the general content scripts are registered (Twitch ones are static in manifest.json)",
                   ids == GENERAL_SCRIPTS, ids)
+            ss_ids = sorted(s["id"] for s in st.get("scripts", []) if s["id"].startswith("ss-")) if st else None
+            check("Scam shield in-page scripts registered (default features)", ss_ids == SCAM_SCRIPTS, ss_ids)
             loaded = sorted(c["world"] for c in (st or {}).get("manifestScripts", []))
             check("loaded extension reports MAIN + ISOLATED manifest content scripts", loaded == ["ISOLATED", "MAIN"], loaded)
             check("default rulesets: client_ads + general", st and sorted(st.get("rulesets") or []) == DEFAULT_RULESETS,
@@ -838,10 +842,10 @@ def run_smoke(args):
             for _ in range(20):
                 time.sleep(0.25)
                 on = cdp.evaluate(sw_sid, SW_STATE_JS)
-                if on and len(on["rulesets"]) == len(DEFAULT_RULESETS) and len(on["scripts"]) == len(GENERAL_SCRIPTS):
+                if on and len(on["rulesets"]) == len(DEFAULT_RULESETS) and len(on["scripts"]) == len(GENERAL_SCRIPTS) + len(SCAM_SCRIPTS):
                     break
-            check("switching ON enables the rulesets and general scripts again",
-                  on and sorted(x["id"] for x in on["scripts"]) == GENERAL_SCRIPTS and sorted(on["rulesets"]) == DEFAULT_RULESETS,
+            check("switching ON enables the rulesets, general and Scam shield scripts again",
+                  on and sorted(x["id"] for x in on["scripts"]) == sorted(GENERAL_SCRIPTS + SCAM_SCRIPTS) and sorted(on["rulesets"]) == DEFAULT_RULESETS,
                   on and {"scripts": len(on["scripts"]), "rulesets": on["rulesets"]})
 
         base = "chrome-extension://%s/" % ext_id
