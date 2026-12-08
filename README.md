@@ -3,7 +3,7 @@
 <h1 align="center">AdBrake</h1>
 
 <p align="center"><strong>A free, open-source ad, tracker and cookie-banner blocker for Chrome, Edge, Opera and Brave.</strong><br>
-No telemetry. No accounts. No remote configuration.</p>
+No telemetry. No accounts. No remote code.</p>
 
 <p align="center">
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-2f7d5b">
@@ -295,8 +295,10 @@ requests itself); on Twitch tabs the Twitch count replaces it once a video ad wa
 ## Privacy
 
 - **No telemetry**: no analytics, crash reports, usage pings, IDs or accounts.
-- **No remote configuration**: no setting, switch or rule is changed from a server. What AdBrake
-  does is decided by the installed package and your settings.
+- **No remote switches**: no setting or switch is changed from a server. What AdBrake does is
+  decided by the installed package and your settings. The one exception is data: a small signed
+  hotfix file (Ed25519, checked against a key in the package) can adjust YouTube / Twitch
+  parameters of features already in the package, never add code (docs/HOTFIX.md).
 - **No remote code**: all JavaScript is in the package. Nothing is loaded with `<script src>`
   from the network; no `eval` or `new Function` in `src/`. The weekly update downloads plain-text
   filter lists and converts them into blocking rules and CSS selectors: data, not code. (On
