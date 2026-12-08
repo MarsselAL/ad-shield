@@ -103,9 +103,10 @@ Open chrome://extensions (edge://extensions, brave://extensions), click
 
 PRIVACY
 -------
-No accounts, no telemetry, no remote configuration. The only requests the
+No accounts, no telemetry, no tracking, no remote code. The only requests the
 extension itself makes are the weekly downloads of the three public filter
-lists (and, on Twitch only, requests to Twitch's own servers for an ad-free
+lists and a few-times-a-day check for a signed rules file (both data only,
+both off when automatic updates are off; and, on Twitch only, requests to Twitch's own servers for an ad-free
 copy of the stream you are watching). Settings stay in your browser.
 
 Licence: MIT (see LICENSE). Filter lists: The EasyList authors, CC BY-SA 3.0

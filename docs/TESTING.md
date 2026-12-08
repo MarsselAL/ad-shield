@@ -12,7 +12,7 @@ this file or in [benchmarks/](benchmarks/). Anything not measured is said to be 
 | Rules in a real browser | `python3 tools/live_test.py --smoke`: Chrome with a throwaway profile, Chrome's own matcher (`testMatchOutcome`, nothing sent), hiding CSS and the element picker on a 127.0.0.1 page | one request to example.com | see the dated rows below; rerun before each release |
 | YouTube | `python3 -I tools/youtube_test.py`: three videos, 30 s each, fresh profile | **YouTube** | see "YouTube" below; YouTube changes often, so a pass is only valid for its date |
 | Twitch | `python3 tools/live_test.py --live …` | **Twitch** | ad blocking NOT REPRODUCED (Twitch served no ad in the automated runs) |
-| Speed, memory, video start time | benchmark on branch `claude/startup-bench` (method in [benchmarks/](benchmarks/README.md)) | yes | **NOT MEASURED.** No speed claim is made until it is. |
+| Speed, memory, video start time | benchmark on branch `claude/startup-bench` (method in [benchmarks/](benchmarks/README.md)) | yes | YouTube start measured (December 2026); signed in, no gain. **No speed claim.** Page load and memory not measured. |
 | Ads blocked compared with other blockers | none yet | | **NOT MEASURED.** See [COMPARISON.md](COMPARISON.md). |
 | Store copy equals source | `tools/verify_build.py` on an installed store copy | none | NOT RUN: the store listings are not live yet |
 
@@ -81,8 +81,8 @@ The statistics are unit-tested in `tests/test_startup_bench.py` (part of `tests/
 
 Caveats:
 - Signed out and (by default) headless. YouTube may serve a fresh signed-out profile a different
-  number of ads, and the reported SABR start delay is said to be account-based; a signed-in
-  profile is not measured.
+  number of ads, and the reported SABR start delay is said to be account-based; for the
+  signed-in result see `docs/benchmarks/README.md`.
 - Cold cache by default: the consent answer ("Reject all", in a first Chrome session) is kept in
   the cookies, then Chrome restarts and the HTTP cache and youtube.com site data are cleared, so
   every run downloads YouTube's player code. `--warm` measures a second load instead.

@@ -8,7 +8,8 @@ no same-day cross-posting, answer every comment. Do **not** claim user counts or
 "tested daily" until it's true. YouTube/Twitch may be named here (not on the store pages).
 
 **No speed claims** (updated 2 Dec 2026). A reviewer rightly criticised an earlier, unmeasured
-line that videos "start slightly faster". Until `docs/benchmarks/` has published results, no post
+line that videos "start slightly faster". The signed-in benchmark (December 2026,
+`docs/benchmarks/`) showed no difference, so no post
 says faster, lighter, quicker, "starts straight away" or "uses less memory", and none says it
 blocks more than uBlock Origin Lite. Instead, link how we test and let people check:
 - How we test: https://github.com/MarsselAL/ad-shield/blob/main/docs/TESTING.md
@@ -40,7 +41,7 @@ Lite, AdGuard, Adblock Plus. Store links not added yet; add them on the app page
   AdBrake blocks ads, trackers, tracking cookies and cookie banners on every site. It also removes
   tracking parameters from links, has an element picker to hide anything per site, and works on
   video sites like YouTube and Twitch. It is built for Manifest V3, so it keeps working in current
-  Chrome and Edge. No telemetry, no accounts, no remote configuration. MIT licence.
+  Chrome and Edge. No telemetry, no accounts, no remote code. MIT licence.
 - **License:** Free, Open Source (MIT)
 - **Platforms:** Chrome, Microsoft Edge (Opera via Chrome store)
 - **Tags:** ad-blocker, privacy, tracker-blocker, cookie-banner-blocker, manifest-v3, open-source
@@ -83,7 +84,7 @@ What it does:
 - Element picker to hide anything on a page, per site
 - Works on YouTube and Twitch too (these change often, so tell me when something breaks)
 
-No telemetry, no account, no remote config, no remote code. MIT licensed, code is on GitHub.
+No telemetry, no tracking, no account, no remote code. MIT licensed, code is on GitHub.
 Every permission is explained (what it's for and what it does not do), and the build is
 reproducible, so you can check the store copy is the source:
 https://github.com/MarsselAL/ad-shield#permissions-and-why

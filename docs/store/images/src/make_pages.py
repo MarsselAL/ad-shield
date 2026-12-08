@@ -11,7 +11,7 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(os.path.dirname(HERE), "raw")
 HEAD = '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>'
-VERSION = "2.0.3"
+VERSION = "2.0.7"
 POPUP_W = 630  # CSS width of the popup capture (src/popup/popup.css)
 PAGE_W = 760   # CSS width of the settings page capture
 
@@ -69,15 +69,15 @@ D = boxes("options-dark")
 page("shot-1-popup-1280x800.html", '<div class="wrap hero">' + text(
     "Blocks ads, trackers and cookie banners",
     "On every site, from the moment you install it.",
-    ["See what was blocked on this page", "Cookie banners hidden; auto-reject optional",
-     "Hide any page element with one click", "One switch per site"], cls="narrow") +
+    ["See what was blocked on this page", "Warns before known phishing sites",
+     "Hide any page element with one click", "Ad got through? Preview a report"], cls="narrow") +
     '<div class="stage">' + popup("popup-light.png", 764) + '</div></div>' + NOTE)
 
 # 2. Settings: the General and All sites switches.
-y0, y1 = span(L, "General", "All sites", 6)
+y0, y1 = span(L, "General", "Scam shield", 6)
 page("shot-2-settings-1280x800.html", '<div class="wrap">' + text(
     "Every feature is a switch",
-    "Turn ads, trackers, cookie banners and link-tracking clean-up on or off. Settings stay on your device.",
+    "Turn ads, trackers, cookie banners, link clean-up and phishing warnings on or off. Settings stay on your device.",
     ["No account, no sign-in", "Changes apply right away", "Built-in lists work offline"]) +
     '<div class="stage">' + crop("options-store-light.png", y0, y1, min(0.86, 640.0 / (y1 - y0)),
                                  bar="AdBrake settings") + '</div></div>' + NOTE)
@@ -97,8 +97,8 @@ page("shot-3-filters-1280x800.html", '<div class="wrap">' + text(
 # 4. Privacy, in dark mode: the popup as the dark theme shows it.
 page("shot-4-privacy-1280x800.html", '<div class="wrap">' + text(
     "No telemetry. Open source.",
-    "AdBrake sends nothing about you anywhere. The only downloads are the public filter lists, once a week.",
-    ["MIT licence, source code public", "No analytics, no remote config", "Free, with no paid tier"]) +
+    "AdBrake sends nothing about you. It downloads public filter lists and a signed rules file, as data only.",
+    ["MIT licence, source code public", "No analytics, no tracking, no remote code", "Free, with no paid tier"]) +
     '<div class="stage">' + popup("popup-dark.png", 640) + '</div></div>' + NOTE, cls="dark")
 
 # 5. Support: the popup's support panel, with the USDC view picked in its Phone | USDC | BTC control.

@@ -1,7 +1,7 @@
 # Security policy
 
 AdBrake makes no network requests of its own except the weekly download of three public
-filter lists and, on Twitch only, requests to Twitch's servers (see the privacy policy in
+filter lists, the signed rules data file (`docs/HOTFIX.md`) and, on Twitch only, requests to Twitch's servers (see the privacy policy in
 `docs/store/privacy-policy.md`). It collects no data.
 
 ## Verify a release
