@@ -105,7 +105,7 @@ TWITCH = {
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-EXPECTED_VERSION = "2.0.6"  # --smoke checks the manifest version against this
+EXPECTED_VERSION = "2.0.7"  # --smoke checks the manifest version against this
 SW_PATH = "src/background/service-worker.js"
 CONFIG_JS = os.path.join(ROOT, "src", "config.js")
 INTERESTING = re.compile(r"usher\.ttvnw\.net|\.m3u8|gql\.twitch\.tv|edge\.ads\.twitch\.tv|amazon-adsystem|media-amazon\.com")
@@ -653,13 +653,25 @@ def element_html(sel, label):
     return '<div %s data-t="%s">x</div>' % (attr, label)
 
 
+# Mirrors src/popup/popup.js startPicker: the one-time save token (src/shared/pickertoken.js) goes
+# into the picker's isolated world and into chrome.storage.session, bound to the documentId.
 PICKER_INJECT_JS = """
 (async () => {
+  const PT = self.__TAS__.pickerToken;
   const tabs = await chrome.tabs.query({ url: %s });
   if (!tabs.length) return 'no tab';
-  await chrome.scripting.executeScript({ target: { tabId: tabs[0].id, frameIds: [0] },
-                                         files: ['src/shared/selector.js', 'src/shared/pickerguard.js', 'src/content/picker.js'] });
-  return tabs[0].id;
+  const tabId = tabs[0].id;
+  const target = { tabId, frameIds: [0] };
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const now = Date.now();
+  const first = PT.create(bytes, null, now);
+  const res = await chrome.scripting.executeScript({ target, func: (m, t) => {
+    globalThis.__as_picker_mode__ = m;
+    globalThis.__as_picker_token__ = t;
+  }, args: ['pick', first.token] });
+  await chrome.storage.session.set({ [PT.key(tabId)]: PT.create(bytes, res[0].documentId, now) });
+  await chrome.scripting.executeScript({ target, files: ['src/shared/selector.js', 'src/shared/pickerguard.js', 'src/content/picker.js'] });
+  return tabId;
 })()
 """
 
@@ -841,7 +853,7 @@ def run_smoke(args):
                                         " rows: document.querySelectorAll('tbody tr').length,"
                                         " version: document.getElementById('version').textContent })")
         report["popup"] = popup
-        check("popup renders", popup and popup["rows"] == 9 and popup["site"] != "", popup)
+        check("popup renders", popup and popup["rows"] == 5 and popup["site"] != "", popup)
 
         _, opt_sid = open_page(cdp, base + "src/options/options.html")
         sessions.add(opt_sid)
@@ -865,7 +877,8 @@ def run_smoke(args):
 
         # General blocking on a real http page served from 127.0.0.1 (no outside traffic): the
         # registered generic CSS hides an EasyList ad element and a cookie-list element, a plain
-        # element stays visible, and the page script reported the page to the background.
+        # element stays visible, and the page script did not wake the background: 127.0.0.1 has no
+        # site data, so since 1513b5f it skips the hello (no 'page:' entry in storage.session).
         with open(os.path.join(ROOT, "rules", "cosmetic", "generic.json"), encoding="utf-8") as fh:
             gen = json.load(fh)
         ad_sel, ck_sel = first_simple_selector(gen["ads"]), first_simple_selector(gen["cookies"])
@@ -884,7 +897,7 @@ def run_smoke(args):
               vis and vis.get("ad") == "none" and vis.get("cookie") == "none" and vis.get("plain") == "block", vis)
         if sw:
             pages = cdp.evaluate(sw_sid, "chrome.storage.session.get(null).then(o => Object.keys(o).filter(k => k.startsWith('page:')).length)")
-            check("page script reported the page to the background", pages and pages >= 1, pages)
+            check("page script skips the background hello on a site without site data", pages == 0, pages)
             cdp.evaluate(sw_sid, SET_BLOCKING_JS % json.dumps({"trackers": False, "allowlist": ["allowed.example"]}))
             dnr2 = None
             for _ in range(20):
