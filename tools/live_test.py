@@ -517,7 +517,7 @@ SW_STATE_JS = """
 """
 
 # Scam shield in-page features on by default (src/shared/scamshield.js scriptPlan).
-SCAM_SCRIPTS = ["ss-clickfix", "ss-guard"]
+SCAM_SCRIPTS = ["ss-clickfix", "ss-guard", "ss-wallet"]
 GENERAL_SCRIPTS = ["as-clickguard", "as-css-ads", "as-css-ads-exc", "as-css-ads-top", "as-css-cookies", "as-css-cookies-exc", "as-css-popunder",
                    "as-css-youtube", "as-gpc", "as-scriptlets", "as-site"]
 DEFAULT_RULESETS = ["ads_1", "ads_curated", "ads_surrogates", "client_ads", "cookie_strip", "cookies_1", "gpc", "privacy_1", "privacy_curated",

@@ -6,10 +6,11 @@
  * src/background/scamshield.js.
  *
  * chrome.storage.local:
- *   "scamShield"      { enabled, phishing, clickfix }: enabled = the whole shield (options page
- *                     switch), phishing = the phishing-list check, clickfix = the ClickFix /
- *                     fake-CAPTCHA clipboard guard (src/content/clickfix-main.js + scamguard.js);
- *                     all default true, a missing or invalid key takes its default (older
+ *   "scamShield"      { enabled, phishing, clickfix, wallet }: enabled = the whole shield
+ *                     (options page switch), phishing = the phishing-list check, clickfix = the
+ *                     ClickFix / fake-CAPTCHA clipboard guard (src/content/clickfix-main.js +
+ *                     scamguard.js), wallet = the wallet-request warnings
+ *                     (src/content/wallet-main.js + src/shared/walletcheck.js); all default true, a missing or invalid key takes its default (older
  *                     installs get the shield on).
  *   "scamShieldAllow" sorted list of listed names the user chose "Continue anyway" for; a page
  *                     whose host is one of them or under one is never flagged again.
@@ -35,7 +36,7 @@
   var WEB = ['http://*/*', 'https://*/*'];
 
   function defaults() {
-    return { enabled: true, phishing: true, clickfix: true };
+    return { enabled: true, phishing: true, clickfix: true, wallet: true };
   }
 
   /** Stored (possibly missing or corrupt) value -> valid settings; never throws. */
@@ -73,10 +74,17 @@
   function scriptPlan(shield, settings) {
     if (!masterOn(shield, settings)) return [];
     var s = normalize(shield);
-    var plan = [];
-    if (s.clickfix) plan.push(script('ss-clickfix', ['src/content/clickfix-main.js'], 'MAIN'));
+    var plan = [], guard = [];
+    if (s.clickfix) {
+      plan.push(script('ss-clickfix', ['src/content/clickfix-main.js'], 'MAIN'));
+      guard.push('src/shared/clickfix.js');
+    }
+    if (s.wallet) {
+      plan.push(script('ss-wallet', ['src/content/wallet-main.js'], 'MAIN'));
+      guard.push('src/shared/walletcheck.js');
+    }
     if (!plan.length) return plan;
-    plan.push(script('ss-guard', ['src/shared/clickfix.js', 'src/content/scamguard.js']));
+    plan.push(script('ss-guard', guard.concat(['src/content/scamguard.js'])));
     return plan;
   }
 

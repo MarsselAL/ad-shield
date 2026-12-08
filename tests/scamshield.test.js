@@ -134,8 +134,8 @@ test('damaged files are refused', function () {
 
 // ------------------------------------------------------------------ pure decisions
 test('settings: defaults on, filled in for older installs, master switch and sub-switch', function () {
-  assert.deepEqual(SS.normalize(undefined), { enabled: true, phishing: true, clickfix: true });
-  assert.deepEqual(SS.normalize({ enabled: 'x', phishing: false }), { enabled: true, phishing: false, clickfix: true });
+  assert.deepEqual(SS.normalize(undefined), { enabled: true, phishing: true, clickfix: true, wallet: true });
+  assert.deepEqual(SS.normalize({ enabled: 'x', phishing: false }), { enabled: true, phishing: false, clickfix: true, wallet: true });
   assert.ok(SS.phishingOn(undefined, undefined));
   assert.notOk(SS.phishingOn({ enabled: false }, {}));
   assert.notOk(SS.phishingOn({ phishing: false }, {}));
@@ -297,18 +297,20 @@ test('background: install fills scamShield defaults for older installs', functio
   reset({ scamShield: { enabled: false } });
   installedListeners.forEach(function (fn) { fn({ reason: 'update' }); });
   return flush().then(function () {
-    assert.deepEqual(local.scamShield, { enabled: false, phishing: true, clickfix: true });
+    assert.deepEqual(local.scamShield, { enabled: false, phishing: true, clickfix: true, wallet: true });
   });
 });
 
 test('in-page scripts: registered only for features that are on, never with the shield or AdBrake off', function () {
   function ids(p) { return p.map(function (x) { return x.id; }); }
   var plan = SS.scriptPlan(undefined, undefined);
-  assert.deepEqual(ids(plan), ['ss-clickfix', 'ss-guard'], 'ClickFix on by default');
+  assert.deepEqual(ids(plan), ['ss-clickfix', 'ss-wallet', 'ss-guard'], 'ClickFix and wallet warnings on by default');
   assert.deepEqual(plan[0].js, ['src/content/clickfix-main.js']);
   assert.equal(plan[0].world, 'MAIN');
-  assert.equal(plan[1].world, undefined, 'the guard is ISOLATED');
-  assert.deepEqual(plan[1].js, ['src/shared/clickfix.js', 'src/content/scamguard.js']);
+  assert.deepEqual(plan[1].js, ['src/content/wallet-main.js']);
+  assert.equal(plan[1].world, 'MAIN');
+  assert.equal(plan[2].world, undefined, 'the guard is ISOLATED');
+  assert.deepEqual(plan[2].js, ['src/shared/clickfix.js', 'src/shared/walletcheck.js', 'src/content/scamguard.js']);
   plan.forEach(function (x) {
     assert.equal(x.id.indexOf(SS.SCRIPT_PREFIX), 0, 'ss- prefix (general.js only touches as-*)');
     assert.deepEqual(x.matches, ['http://*/*', 'https://*/*']);
@@ -317,10 +319,14 @@ test('in-page scripts: registered only for features that are on, never with the 
     assert.equal(x.matchOriginAsFallback, true);
     assert.equal(x.persistAcrossSessions, true);
   });
-  assert.deepEqual(SS.scriptPlan({ clickfix: false }, {}), [], 'ClickFix off');
+  assert.deepEqual(ids(SS.scriptPlan({ clickfix: false }, {})), ['ss-wallet', 'ss-guard'], 'ClickFix off');
+  assert.deepEqual(SS.scriptPlan({ clickfix: false }, {})[1].js, ['src/shared/walletcheck.js', 'src/content/scamguard.js'],
+    'only the decision file of a feature that is on (the guard pairs only with those)');
+  assert.deepEqual(ids(SS.scriptPlan({ wallet: false }, {})), ['ss-clickfix', 'ss-guard'], 'wallet off');
+  assert.deepEqual(SS.scriptPlan({ clickfix: false, wallet: false }, {}), [], 'both off: nothing');
   assert.deepEqual(SS.scriptPlan({ enabled: false }, {}), [], 'shield off');
   assert.deepEqual(SS.scriptPlan({}, { enabled: false }), [], 'AdBrake off');
-  assert.deepEqual(ids(SS.scriptPlan({ phishing: false }, { enabled: true })), ['ss-clickfix', 'ss-guard'], 'independent of the phishing check');
+  assert.deepEqual(ids(SS.scriptPlan({ phishing: false }, { enabled: true })), ['ss-clickfix', 'ss-wallet', 'ss-guard'], 'independent of the phishing check');
 });
 
 test('background: syncScripts registers the plan once and follows the switches', function () {
@@ -338,20 +344,23 @@ test('background: syncScripts registers the plan once and follows the switches',
   registered.push({ id: 'as-site', js: ['src/content/general.js'] });
   reset({});
   return BG.syncScripts().then(function () {
-    assert.deepEqual(log, ['register ss-clickfix,ss-guard']);
+    assert.deepEqual(log, ['register ss-clickfix,ss-wallet,ss-guard']);
     return BG.syncScripts();
   }).then(function () {
     assert.equal(log.length, 1, 'already right: nothing done');
-    return chrome.storage.local.set({ scamShield: { enabled: true, phishing: true, clickfix: false } });
+    return chrome.storage.local.set({ scamShield: { enabled: false } });
   }).then(flush).then(function () {
-    assert.deepEqual(log.slice(1), ['unregister ss-clickfix,ss-guard'], 'switch off -> unregistered');
+    assert.deepEqual(log.slice(1), ['unregister ss-clickfix,ss-wallet,ss-guard'], 'shield off -> unregistered');
     assert.deepEqual(registered.map(function (x) { return x.id; }), ['as-site'], 'general scripts untouched');
-    return chrome.storage.local.set({ scamShield: { enabled: true, phishing: true, clickfix: true }, settings: { enabled: false } });
+    return chrome.storage.local.set({ scamShield: { enabled: true }, settings: { enabled: false } });
   }).then(flush).then(function () {
     assert.equal(log.length, 2, 'AdBrake off: still nothing');
     return chrome.storage.local.set({ settings: { enabled: true } });
   }).then(flush).then(function () {
-    assert.deepEqual(log.slice(2), ['register ss-clickfix,ss-guard']);
+    assert.deepEqual(log.slice(2), ['register ss-clickfix,ss-wallet,ss-guard']);
+    return chrome.storage.local.set({ scamShield: { wallet: false } });
+  }).then(flush).then(function () {
+    assert.deepEqual(log.slice(3), ['unregister ss-clickfix,ss-wallet,ss-guard', 'register ss-clickfix,ss-guard'], 'one feature off');
     delete chrome.scripting;
   }, function (e) { delete chrome.scripting; throw e; });
 });

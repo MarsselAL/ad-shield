@@ -46,7 +46,8 @@ class Package(unittest.TestCase):
                   "adbrake/src/surrogates/gtm.js", "adbrake/src/surrogates/LICENSE-duckduckgo.md",
                   "adbrake/rules/phishing.bin", "adbrake/src/warning/warning.html", "adbrake/src/warning/warning.js",
                   "adbrake/src/warning/warning.css", "adbrake/src/shared/phishset.js", "adbrake/src/background/scamshield.js",
-                  "adbrake/src/shared/clickfix.js", "adbrake/src/content/clickfix-main.js", "adbrake/src/content/scamguard.js"):
+                  "adbrake/src/shared/clickfix.js", "adbrake/src/content/clickfix-main.js", "adbrake/src/content/scamguard.js",
+                  "adbrake/src/shared/walletcheck.js", "adbrake/src/content/wallet-main.js"):
             self.assertIn(n, self.names)
         self.assertTrue(all(n.startswith("adbrake/") for n in self.names))
 

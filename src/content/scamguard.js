@@ -1,12 +1,16 @@
 /*
  * Scam shield, in-page warnings: the ISOLATED-world half of the ClickFix guard
- * (src/content/clickfix-main.js). Registered by src/background/scamshield.js (id ss-guard, every
- * http(s) frame, document_start, after src/shared/clickfix.js) while at least one of the in-page
- * features is on.
+ * (src/content/clickfix-main.js) and of the wallet warnings (src/content/wallet-main.js).
+ * Registered by src/background/scamshield.js (id ss-guard, every http(s) frame, document_start)
+ * while at least one of them is on, after the decision file of each feature that is on
+ * (src/shared/clickfix.js, src/shared/walletcheck.js): a feature whose file is not loaded is not
+ * paired, so nothing listens for it.
  *
- * - Pairs with each MAIN-world script through its 'adbrake-<tag>-hello' event (tag cf; see the
- *   header of clickfix-main.js) and then listens to 'adbrake-<key>' only. The decisions run here,
- *   where the page cannot change the built-in functions we call.
+ * - Pairs with each MAIN-world script through its 'adbrake-<tag>-hello' event (tags cf, wg; see
+ *   the header of clickfix-main.js) and then listens to 'adbrake-<key>' only. The decisions run
+ *   here, where the page cannot change the built-in functions we call. A wallet request is
+ *   answered synchronously by cancelling its event when a warning is shown, and later with an
+ *   'adbrake-r-<key>' event { id, ok }.
  * - Remembers the target and time of the last trusted pointerdown / mousedown / click / keydown
  *   (capture listeners on the window, added before any page script) and the visitor's selection
  *   at each 'copy' event, so clickFix.decide can tell a copy button the visitor pressed, or their
@@ -23,6 +27,11 @@
  * Terminal or PowerShell", the command, and two buttons: "Clear clipboard" (recommended; writes
  * an empty text with navigator.clipboard, or a 'copy' event if that is refused) and "Dismiss".
  * Nothing is blocked. The same text is not warned about again for 30 s after "Dismiss".
+ *
+ * Wallet warning (src/shared/walletcheck.js decides): what the request allows in plain words,
+ * the site, and "Reject" (recommended) / "Continue to wallet". Only in frames of at least
+ * 240 x 160 px; where no warning can be drawn the request goes to the wallet unchanged. Several
+ * flagged requests are shown one after the other.
  *
  * Exception-safe: every handler is wrapped in try/catch; a page where the warning cannot be drawn
  * (no <html> element) only loses the warning.
@@ -154,6 +163,35 @@
       }
     });
     return true;
+  }
+
+  // ------------------------------------------------------------------ wallet requests
+  function onWallet(m) {
+    var WC = ns.walletCheck;
+    if (!WC || typeof m.id !== 'number' || typeof m.m !== 'string') return false;
+    if (!(root.innerWidth >= 240 && root.innerHeight >= 160)) return false;
+    var r = WC.check(m.m, m.p, now() / 1000);
+    if (!r) return false;
+    var answered = false;
+    function answer(ok) {
+      if (answered) return;
+      answered = true;
+      reply('wg', { id: m.id, ok: ok });
+    }
+    var host = '';
+    try { host = String(root.location.hostname || ''); } catch (e) { /* ignore */ }
+    return show({
+      kind: 'wg',
+      title: r.title,
+      lead: r.lead,
+      lines: r.lines,
+      foot: (host ? 'Site: ' + host + '. ' : '') + 'Request: ' + m.m + '. Checked on this device by AdBrake; nothing was sent anywhere.',
+      buttons: [{ act: 'reject', label: 'Reject', primary: true }, { act: 'continue', label: 'Continue to wallet' }],
+      onAction: function (act, done) {
+        if (act === 'reject') { answer(false); done(); }
+        if (act === 'continue' || act === 'unshown') { answer(true); done(); }
+      }
+    });
   }
 
   function execClear() {
@@ -347,7 +385,8 @@
       root.addEventListener(type, onAct, true);
     });
     root.addEventListener('copy', onCopy, true);
-    pair('cf', function (m) { return m.t === 'cf' ? onClickFix(m) : false; });
+    if (ns.clickFix) pair('cf', function (m) { return m.t === 'cf' ? onClickFix(m) : false; });
+    if (ns.walletCheck) pair('wg', function (m) { return m.t === 'wg' ? onWallet(m) : false; });
   } catch (e) { /* never break the page */ }
 
   ns.scamGuard = {
