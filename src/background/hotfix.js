@@ -5,8 +5,9 @@
  *  - Network: GET config.hotfix.revokeUrl, then config.hotfix.url (https only, credentials
  *    omitted, no cache, size cap, 30 s timeout; updater.download). Every config.hotfix.checkHours
  *    (chrome.alarms) while the extension is on and "Update filter lists automatically" is on.
- *    Nothing is sent. While either URL is a placeholder (host ending in .invalid) the channel is
- *    off: no alarm, no request.
+ *    Nothing is sent. The URLs are this repo's GitHub Pages (docs/hotfix/); HTTP 404 on a file
+ *    means "not published" (no hotfix, packaged data). A URL on a host ending in .invalid would
+ *    switch the channel off: no alarm, no request.
  *  - Trust: an Ed25519 signature (WebCrypto) over the exact payload string, by a key packaged in
  *    config.hotfix.publicKeys, checked before the payload is parsed. Chrome without Ed25519 in
  *    WebCrypto (before about 137): the channel is off, packaged data only.

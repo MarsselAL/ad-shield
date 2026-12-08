@@ -4,7 +4,9 @@ tools/hotfix_sign.mjs makes a key pair in a temporary folder and signs a sample 
 signature is then checked by the extension's own verify function (webCryptoVerify in
 src/background/hotfix.js, loaded in a node:vm sandbox with WebCrypto, as Chrome runs it). A
 tampered payload, a tampered signature and the wrong key must fail. Also: the packaged public key
-in src/config.js is a 32-byte key whose kid matches, and the private key folder is git-ignored.
+in src/config.js is a 32-byte key whose kid matches, the packaged URLs are this repo's GitHub Pages,
+the published docs/hotfix/*.json carry valid signatures by a packaged key, and the private key
+folder is git-ignored.
 
 Skipped (still "RESULT OK") when node is not installed. jsc has no WebCrypto, so
 tests/hotfix.test.js uses a fake verifier; this is the test of the real one.
@@ -166,12 +168,44 @@ class HotfixCrypto(unittest.TestCase):
         self.assertEqual(self.extension_verify(env["payload"], env["sig"]), "VALID")
 
 
+@unittest.skipUnless(NODE, "node not installed")
+class PublishedFiles(unittest.TestCase):
+    """docs/hotfix/*.json (served by GitHub Pages at config.hotfix.url / revokeUrl): real Ed25519
+    signatures by a packaged key, checked by the extension's own verifier. Expiry is not asserted
+    here (the files are re-signed on a schedule, docs/hotfix-publishing.md)."""
+
+    def published(self, name):
+        with open(os.path.join(ROOT, "docs", "hotfix", name), encoding="utf-8") as fh:
+            env = json.load(fh)
+        self.assertEqual(sorted(env), ["kid", "payload", "sig"])
+        with open(os.path.join(ROOT, "src", "config.js"), encoding="utf-8") as fh:
+            src = fh.read()
+        keys = dict(re.findall(r"'(ed1-[0-9a-f]{12})': '([A-Za-z0-9+/=]+)'", src[src.index("hotfix: {"):]))
+        self.assertIn(env["kid"], keys, name + " is signed by a key the extension does not carry")
+        self.tmp = tempfile.mkdtemp(prefix="adbrake-pub-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.assertEqual(HotfixCrypto.extension_verify(self, env["payload"], env["sig"], pub=keys[env["kid"]]), "VALID")
+        return json.loads(env["payload"])
+
+    def test_hotfix_file(self):
+        p = self.published("hotfix.json")
+        self.assertEqual(p["channel"], "adbrake-hotfix")
+        self.assertGreaterEqual(p["seq"], 1)
+
+    def test_revoke_file(self):
+        p = self.published("revoke.json")
+        self.assertEqual(p["channel"], "adbrake-revoke")
+        self.assertGreaterEqual(p["seq"], 1)
+
+
 class PackagedKey(unittest.TestCase):
     def test_config_public_key_and_kid(self):
         with open(os.path.join(ROOT, "src", "config.js"), encoding="utf-8") as fh:
             src = fh.read()
         block = src[src.index("hotfix: {"):]
-        self.assertIn("https://hotfix.invalid/", block, "the URL stays a placeholder until hosting is chosen")
+        self.assertIn("url: 'https://marsselal.github.io/ad-shield/hotfix/hotfix.json'", block)
+        self.assertIn("revokeUrl: 'https://marsselal.github.io/ad-shield/hotfix/revoke.json'", block)
+        self.assertNotIn(".invalid/", block[:block.index("publicKeys")], "the channel is on: no placeholder URL")
         keys = re.findall(r"'(ed1-[0-9a-f]{12})': '([A-Za-z0-9+/=]+)'", block)
         self.assertTrue(keys)
         for kid, pub in keys:

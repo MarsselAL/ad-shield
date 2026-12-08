@@ -167,9 +167,17 @@ function ctx(extra) {
 function patchError(p) { return H.validatePatches(p, ctx()).error || null; }
 
 // ---------------------------------------------------------------- pure checks
-test('placeholder URLs: the .invalid host is refused, real https hosts are usable', function () {
-  assert.notOk(H.urlUsable(CONFIG.hotfix.url), 'packaged URL is a placeholder');
-  assert.notOk(H.urlUsable(CONFIG.hotfix.revokeUrl));
+var PAGES_HOTFIX_URL = 'https://marsselal.github.io/ad-shield/hotfix/hotfix.json';
+var PAGES_REVOKE_URL = 'https://marsselal.github.io/ad-shield/hotfix/revoke.json';
+var PLACEHOLDER = { url: 'https://hotfix.invalid/adbrake/hotfix.json', revokeUrl: 'https://hotfix.invalid/adbrake/revoke.json', publicKeys: KEYS, checkHours: 6 };
+
+test('packaged URLs: this repo\'s GitHub Pages (docs/hotfix/), usable; .invalid hosts are refused', function () {
+  assert.equal(CONFIG.hotfix.url, PAGES_HOTFIX_URL);
+  assert.equal(CONFIG.hotfix.revokeUrl, PAGES_REVOKE_URL);
+  assert.ok(H.urlUsable(CONFIG.hotfix.url), 'packaged hotfix URL is live');
+  assert.ok(H.urlUsable(CONFIG.hotfix.revokeUrl));
+  assert.equal(CONFIG.hotfix.checkHours, 6);
+  assert.notOk(H.urlUsable(PLACEHOLDER.url), 'placeholder');
   assert.notOk(H.urlUsable('https://x.invalid/a.json'));
   assert.notOk(H.urlUsable('https://invalid/a.json'));
   assert.notOk(H.urlUsable('http://hotfix.example.org/a.json'), 'https only');
@@ -323,7 +331,7 @@ test('revoke state: revokeAllBelow, kill switch, revoked kids, seq order', funct
 
 // ---------------------------------------------------------------- background channel
 test('placeholder (.invalid) URLs: the channel is off, nothing is fetched, no alarm', function () {
-  HC._setConfig(CONFIG.hotfix);
+  HC._setConfig(PLACEHOLDER);
   return HC.check().then(function (r) {
     assert.equal(r.off, true);
     assert.includes(r.message, 'placeholder');
@@ -657,5 +665,209 @@ test('the real verifier without WebCrypto rejects (treated as off), never throws
   }, function (e) {
     globalThis.crypto = saved;
     assert.ok(e);
+  });
+});
+
+// ---------------------------------------------------------------- channel ON: packaged GitHub Pages config
+// From here on the packaged config is used as shipped (Pages URLs, packaged key id), on a fresh
+// browser. Files are "signed" with the fake verifier under the packaged public key.
+var PKID = Object.keys(CONFIG.hotfix.publicKeys)[0];
+var GH_404 = '<!DOCTYPE html><html><head><title>Page not found · GitHub Pages</title></head><body>404</body></html>';
+function pagesEnvelope(payload, opt) {
+  var o = opt || {};
+  var str = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  var kid = o.kid || PKID;
+  var pub = CONFIG.hotfix.publicKeys[PKID];
+  return JSON.stringify({ payload: str, sig: fakeSign(pub, o.badSig ? str + ' ' : str), kid: kid });
+}
+function pagesServe(url, what) {
+  if (what === 'network') delete serve[url];
+  else if (what === 404) serve[url] = { status: 404, text: GH_404 };
+  else if (typeof what === 'number') serve[url] = { status: what, text: 'Server error' };
+  else serve[url] = { status: 200, text: what };
+}
+function freshBrowser() {
+  local = {}; dynamicRules = []; alarms = {}; fetches.length = 0; dnrFails = false; verifierBroken = false;
+  manifestVersion = '2.0.7';
+  HC._setConfig(CONFIG.hotfix);
+}
+// Every way a Pages file can be bad, for the hotfix file (revoke file 404) and for the revoke file.
+function failureCases() {
+  var good = hotfix(2, { minVersion: '2.0.7' });
+  return [
+    ['network error', 'network'], ['HTTP 500', 500], ['HTTP 503', 503],
+    ['non-JSON (HTML page)', '<!DOCTYPE html><p>Maintenance</p>'], ['empty body', ''],
+    ['bad signature', pagesEnvelope(good, { badSig: true })],
+    ['wrong key id', pagesEnvelope(good, { kid: 'ed1-000000000000' })],
+    ['expired', pagesEnvelope(hotfix(2, { minVersion: '2.0.7', issued: iso(-9 * DAY), expires: iso(-DAY) }))],
+    ['too new for this version', pagesEnvelope(hotfix(2, { minVersion: '9.0.0' }))]
+  ];
+}
+function revokeFailureCases() {
+  return [
+    ['network error', 'network'], ['HTTP 500', 500], ['non-JSON (HTML page)', '<html>oops</html>'],
+    ['bad signature', pagesEnvelope(revoke(1, { revokeAllBelow: 1 }), { badSig: true })],
+    ['wrong key id', pagesEnvelope(revoke(1, { revokeAllBelow: 1 }), { kid: 'ed1-000000000000' })],
+    ['expired', pagesEnvelope(revoke(1, { revokeAllBelow: 1, issued: iso(-40 * DAY), expires: iso(-DAY) }))]
+  ];
+}
+
+test('channel ON (packaged config): configured, check alarm every 6 h', function () {
+  freshBrowser();
+  assert.ok(HC.channelConfigured(), 'Pages URLs + packaged key: channel on');
+  return HC.schedule().then(function () {
+    assert.ok(alarms['as-hotfix-check'], 'check alarm');
+    assert.equal(alarms['as-hotfix-check'].periodInMinutes, 360);
+  });
+});
+
+test('channel ON, both Pages files 404: no hotfix, packaged data, quiet ok result, retried on the next alarm', function () {
+  freshBrowser();
+  var configBefore = JSON.stringify(CONFIG);
+  pagesServe(PAGES_REVOKE_URL, 404);
+  pagesServe(PAGES_HOTFIX_URL, 404);
+  var n = dnrCalls, q = gQueued;
+  return HC.schedule().then(function () {
+    return HC.onAlarm({ name: 'as-hotfix-check' });
+  }).then(function (r) {
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.message, 'No hotfix published.');
+    assert.deepEqual(fetches.map(function (f) { return f.url; }), [PAGES_REVOKE_URL, PAGES_HOTFIX_URL]);
+    assert.equal(local.hotfixData, undefined, 'nothing applied');
+    assert.equal(hotfixRules().length, 0);
+    assert.equal(dnrCalls, n, 'no DNR change');
+    assert.equal(gQueued, q, 'nothing queued against the packaged rules');
+    assert.deepEqual(Object.keys(local), ['hotfixState'], 'only the channel bookkeeping is written');
+    assert.equal(local.hotfixState.hotfixSeq, 0);
+    assert.equal(local.hotfixState.killSwitch, false);
+    assert.equal(local.hotfixState.lastResult.ok, true, 'a 404 is not an error');
+    assert.equal(JSON.stringify(CONFIG), configBefore, 'packaged config intact');
+    assert.ok(alarms['as-hotfix-check'], 'alarm kept: retried');
+    return HC.onAlarm({ name: 'as-hotfix-check' });
+  }).then(function (r) {
+    assert.equal(r.ok, true);
+    assert.equal(fetches.length, 4, 'fetched again on the next alarm');
+    return HC.maintain(true);
+  }).then(function () {
+    assert.equal(local.hotfixData, undefined);
+    assert.equal(hotfixRules().length, 0, 'start-up maintenance with nothing published: no rules');
+    return HC.status();
+  }).then(function (st) {
+    assert.equal(st.configured, true);
+    assert.equal(st.active, null);
+  });
+});
+
+test('channel ON, nothing in use: every bad hotfix file (network, 500, HTML, bad signature, wrong kid, expired) applies nothing', function () {
+  freshBrowser();
+  var chain = Promise.resolve();
+  pagesServe(PAGES_REVOKE_URL, 404);
+  failureCases().forEach(function (c) {
+    chain = chain.then(function () {
+      pagesServe(PAGES_HOTFIX_URL, c[1]);
+      return HC.onAlarm({ name: 'as-hotfix-check' });
+    }).then(function (r) {
+      assert.equal(r.ok, false, c[0] + ': ' + JSON.stringify(r));
+      assert.notOk(r.off, c[0] + ': not reported as channel off');
+      assert.equal(local.hotfixData, undefined, c[0] + ': nothing applied');
+      assert.equal(hotfixRules().length, 0, c[0]);
+      assert.equal(local.hotfixState.hotfixSeq, 0, c[0] + ': seq not raised');
+      assert.equal(local.hotfixState.killSwitch, false, c[0]);
+    });
+  });
+  return chain.then(function () {
+    return HC.schedule();
+  }).then(function () {
+    assert.ok(alarms['as-hotfix-check'], 'still scheduled after failures');
+    // No stuck state: once a good file is published it is taken.
+    pagesServe(PAGES_HOTFIX_URL, pagesEnvelope(hotfix(2, { minVersion: '2.0.7' })));
+    return HC.onAlarm({ name: 'as-hotfix-check' });
+  }).then(function (r) {
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(local.hotfixData.seq, 2);
+  });
+});
+
+test('channel ON, nothing in use: a bad revoke file blocks a valid hotfix that round (fail closed)', function () {
+  freshBrowser();
+  var chain = Promise.resolve();
+  pagesServe(PAGES_HOTFIX_URL, pagesEnvelope(hotfix(1, { minVersion: '2.0.7' })));
+  revokeFailureCases().forEach(function (c) {
+    chain = chain.then(function () {
+      pagesServe(PAGES_REVOKE_URL, c[1]);
+      var n = fetches.length;
+      return HC.onAlarm({ name: 'as-hotfix-check' }).then(function (r) {
+        assert.equal(r.ok, false, c[0] + ': ' + JSON.stringify(r));
+        assert.equal(fetches.length, n + 1, c[0] + ': hotfix file not even fetched');
+        assert.equal(local.hotfixData, undefined, c[0]);
+        assert.equal(hotfixRules().length, 0, c[0]);
+        assert.equal(local.hotfixState.revokeSeq, 0, c[0]);
+      });
+    });
+  });
+  return chain;
+});
+
+test('channel ON, hotfix in use: every failure (either file) keeps it; 404 keeps it; expiry then drops it', function () {
+  freshBrowser();
+  pagesServe(PAGES_REVOKE_URL, 404);
+  pagesServe(PAGES_HOTFIX_URL, pagesEnvelope(hotfix(1, { minVersion: '2.0.7' })));
+  var chain = HC.schedule().then(function () {
+    return HC.onAlarm({ name: 'as-hotfix-check' });
+  }).then(function (r) {
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(hotfixRules().length, 1);
+  });
+  function kept(label) {
+    assert.equal(local.hotfixData.seq, 1, label + ': last good hotfix kept');
+    assert.deepEqual(hotfixRules(), H.networkRulesToDnr(NET), label + ': its rules kept');
+    assert.equal(local.hotfixState.hotfixSeq, 1, label);
+  }
+  failureCases().forEach(function (c) {
+    chain = chain.then(function () {
+      pagesServe(PAGES_REVOKE_URL, 404);
+      pagesServe(PAGES_HOTFIX_URL, c[1]);
+      return HC.onAlarm({ name: 'as-hotfix-check' });
+    }).then(function (r) {
+      assert.equal(r.ok, false, 'hotfix file ' + c[0]);
+      kept('hotfix file ' + c[0]);
+    });
+  });
+  revokeFailureCases().forEach(function (c) {
+    chain = chain.then(function () {
+      pagesServe(PAGES_REVOKE_URL, c[1]);
+      pagesServe(PAGES_HOTFIX_URL, pagesEnvelope(hotfix(2, { minVersion: '2.0.7' })));
+      return HC.onAlarm({ name: 'as-hotfix-check' });
+    }).then(function (r) {
+      assert.equal(r.ok, false, 'revoke file ' + c[0]);
+      kept('revoke file ' + c[0]);
+    });
+  });
+  return chain.then(function () {
+    pagesServe(PAGES_REVOKE_URL, 404);
+    pagesServe(PAGES_HOTFIX_URL, 404);
+    return HC.onAlarm({ name: 'as-hotfix-check' });
+  }).then(function (r) {
+    assert.equal(r.ok, true);
+    kept('both files 404 (taking hotfix.json down does not withdraw a taken hotfix; a revoke file does)');
+    var real = Date.now;
+    Date.now = function () { return real() + 8 * DAY; };
+    return HC.onAlarm({ name: 'as-hotfix-check' }).then(function (r2) {
+      Date.now = real;
+      return r2;
+    }, function (e) { Date.now = real; throw e; });
+  }).then(function (r) {
+    assert.equal(r.ok, true, '404 after expiry: still a quiet result');
+    assert.equal(local.hotfixData, undefined, 'expired: dropped');
+    assert.equal(hotfixRules().length, 0, 'back to packaged data');
+    assert.ok(alarms['as-hotfix-check'], 'still scheduled');
+    manifestVersion = '2.0.6';
+  });
+});
+
+test('no popup or options page reads the hotfix state: a 404 or failed check is never shown to the user', function () {
+  ['src/popup/popup.js', 'src/popup/popup.html', 'src/options/options.js', 'src/options/options.html',
+    'src/options/scamshield.js', 'src/options/requestlog.js', 'src/warning/warning.js'].forEach(function (f) {
+    assert.notOk(/hotfix/i.test(readFile(f)), f + ' mentions the hotfix channel');
   });
 });

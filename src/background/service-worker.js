@@ -15,8 +15,8 @@
  * https://secure.fanboy.co.nz/fanboy-cookiemonster.txt) weekly via chrome.alarms while
  * "Update filter lists automatically" is on, or when "Update now" is pressed on the options page;
  * and hotfix.js, which GETs two signed data files (config.hotfix.revokeUrl, then config.hotfix.url;
- * docs/HOTFIX.md) every config.hotfix.checkHours under the same switch. Both URLs are placeholders
- * on the reserved .invalid TLD for now, so the hotfix channel is off and requests nothing.
+ * docs/HOTFIX.md) every config.hotfix.checkHours under the same switch, from this repo's GitHub
+ * Pages (https://marsselal.github.io/ad-shield/hotfix/); HTTP 404 means nothing is published.
  * The hotfix files can only adjust data of features already in the package (no code).
  * Nothing is sent: no telemetry.
  */

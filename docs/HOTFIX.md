@@ -9,10 +9,13 @@ Code: `src/shared/hotfix.js` (pure checks, also used by the signing tool),
 signing). Tests: `tests/hotfix.test.js` (jsc, fake verifier), `tests/test_hotfix_crypto.py` (real
 Ed25519 round trip with node).
 
-**Status: off.** `config.hotfix.url` and `revokeUrl` in `src/config.js` are placeholders on the
-reserved `.invalid` TLD. While either host ends in `.invalid` the extension creates no alarm and
-requests nothing. Hosting has not been chosen; pick it, put the two https URLs in `src/config.js`,
-and ship that in a release.
+**Status: on from 2.0.7.** `config.hotfix.url` and `revokeUrl` in `src/config.js` point at this
+repo's GitHub Pages: `https://marsselal.github.io/ad-shield/hotfix/hotfix.json` and
+`.../hotfix/revoke.json`, served from `docs/hotfix/` on `main`. Signed starter files (an empty
+hotfix, seq 1, and a revoke file that revokes nothing, both expiring 2027-03-08) are in
+`docs/hotfix/`. HTTP 404 on either file means "nothing published" (packaged data, no error shown).
+How to publish, refresh and revoke: `docs/hotfix-publishing.md`. (A host ending in `.invalid` still
+switches the channel off: no alarm, no request.)
 
 ## What it can and cannot change (store policy)
 
@@ -149,7 +152,8 @@ Needs node 20 or later; no npm packages.
    `rules/scriptlets.json` and `manifest.json` version) and refuses an invalid payload.
 4. **Check**: `node tools/hotfix_sign.mjs verify hotfix.json` (same WebCrypto calls as the
    extension).
-5. **Upload** `hotfix.json` to `config.hotfix.url`, and keep a valid revoke file at `revokeUrl`
+5. **Upload** `hotfix.json` to `config.hotfix.url` (commit it as `docs/hotfix/hotfix.json` on
+   `main`; `docs/hotfix-publishing.md`), and keep a valid revoke file at `revokeUrl`
    (step "Kill it" below; publish one with `revokeAllBelow: 1` if there is nothing to revoke, so
    that the revoke check has a file).
 6. Browsers pick it up within `checkHours`. A newer fix: bump seq, sign, upload.
@@ -177,7 +181,8 @@ Needs node 20 or later; no npm packages.
 
 ## Open items
 
-- Hosting URL (placeholder now) and the store / manifest wording change that goes with it.
+- Store / README wording that goes with the channel being on ("No remote configuration" in
+  `README.md` and `docs/index.html`; the manifest says "No remote code", which stays true).
 - Page-side consumption of `twitchConfig`, `scriptletArgs` and `selectors` (see above).
 - Hotfix block rules are not counted in the popup's blocked counter (`blocking.countMatches`
   ignores dynamic ids outside the list ranges).

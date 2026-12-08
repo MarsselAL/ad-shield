@@ -359,14 +359,15 @@
 
     // Signed hotfix channel (docs/HOTFIX.md, src/background/hotfix.js, src/shared/hotfix.js).
     // Data only: a signed file may adjust parameters of features already in the package, never
-    // add code. url / revokeUrl are PLACEHOLDERS on the reserved .invalid TLD: while either host
-    // ends in .invalid the channel is off and nothing is fetched. publicKeys: key id -> base64
-    // raw 32-byte Ed25519 public key (tools/hotfix_sign.mjs keygen; the private key never enters
-    // the repo). checkHours: how often the two files are fetched (chrome.alarms), only while the
-    // extension is on and "Update filter lists automatically" is on.
+    // add code. url / revokeUrl: GitHub Pages of this repo (docs/hotfix/, published from the
+    // docs/ folder of main; docs/hotfix-publishing.md). HTTP 404 on either file means "nothing
+    // published" (packaged data); a host ending in .invalid would switch the channel off.
+    // publicKeys: key id -> base64 raw 32-byte Ed25519 public key (tools/hotfix_sign.mjs keygen;
+    // the private key never enters the repo). checkHours: how often the two files are fetched
+    // (chrome.alarms), only while the extension is on and "Update filter lists automatically" is on.
     hotfix: {
-      url: 'https://hotfix.invalid/adbrake/hotfix.json',
-      revokeUrl: 'https://hotfix.invalid/adbrake/revoke.json',
+      url: 'https://marsselal.github.io/ad-shield/hotfix/hotfix.json',
+      revokeUrl: 'https://marsselal.github.io/ad-shield/hotfix/revoke.json',
       publicKeys: {
         'ed1-b976e291aaf7': 'v4byOwwOIahlrracXPYRRVTnuOz07FrutRaoKCv6La4='
       },
