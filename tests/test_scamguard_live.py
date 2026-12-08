@@ -13,6 +13,11 @@ closed shadow root, trusted clicks):
       and the page's own listeners see neither click;
     - the page cannot pair with the guard after load (a forged hello is not answered).
 
+  Lookalike domains (src/shared/lookalike.js in the service worker)
+    - www.paypa1.com (mapped to 127.0.0.1) goes to the warning page in lookalike mode naming
+      PayPal; "Continue anyway" opens the page and remembers paypa1.com in
+      "scamShieldAllowLook"; the next visit is not flagged.
+
   Wallet warnings (src/content/wallet-main.js + src/shared/walletcheck.js)
     - a provider the page sets up after document_start and announces with EIP-6963 is wrapped;
       eth_chainId passes at once; an unlimited approve shows the warning and waits; "Reject"
@@ -84,7 +89,7 @@ class ScamGuardLive(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.url, cls.stop = lt.serve_local_page(PAGE)
-        cls.cdp = lt.PipeCDP(["--window-size=1200,800"], headless=True)
+        cls.cdp = lt.PipeCDP(["--window-size=1200,800", "--host-resolver-rules=MAP *.paypa1.com 127.0.0.1, MAP paypa1.com 127.0.0.1"], headless=True)
         ext = lt.load_extension(cls.cdp, ROOT)
         sw = lt.find_sw_target(cls.cdp, ext)
         cls.sw = lt.attach(cls.cdp, sw["targetId"])
@@ -213,6 +218,38 @@ class ScamGuardLive(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertIn(APPROVE, calls[1], "forwarded unchanged")
         self.assertEqual(self.overlay_buttons(), {})
+
+    def test_lookalike_domain_warns_and_continue_remembers(self):
+        bad = self.url.replace("127.0.0.1", "www.paypa1.com")
+        tid, sid = lt.open_page(self.cdp, bad)
+        self.addCleanup(lambda: self.cdp.send("Target.closeTarget", {"targetId": tid}))
+        href = ""
+        for _ in range(40):
+            time.sleep(0.25)
+            href = self.cdp.evaluate(sid, "location.href") or ""
+            if "warning.html" in href and self.cdp.evaluate(sid, "document.readyState") == "complete":
+                break
+        self.assertIn("/src/warning/warning.html?", href)
+        self.assertTrue(href.endswith("&k=l"), href)
+        page = self.cdp.evaluate(sid, "({ t: document.getElementById('ss-title').textContent,"
+                                      " look: document.getElementById('ss-look').textContent,"
+                                      " phish: document.getElementById('ss-lead').hidden })")
+        self.assertEqual(page["t"], "This site may be pretending to be PayPal")
+        self.assertIn("www.paypa1.com", page["look"])
+        self.assertIn("paypal.com", page["look"])
+        self.assertTrue(page["phish"], "phishing-list text hidden")
+        self.cdp.evaluate(sid, "document.getElementById('ss-continue').click()")
+        for _ in range(40):
+            time.sleep(0.25)
+            href = self.cdp.evaluate(sid, "location.href") or ""
+            if href == bad:
+                break
+        self.assertEqual(href, bad, "Continue anyway opens the page")
+        self.assertEqual(self.cdp.evaluate(self.sw, "chrome.storage.local.get('scamShieldAllowLook').then(r => r.scamShieldAllowLook)"), ["paypa1.com"])
+        self.addCleanup(lambda: self.cdp.evaluate(self.sw, "chrome.storage.local.remove('scamShieldAllowLook').then(() => 1)"))
+        self.cdp.evaluate(sid, "location.reload()")
+        time.sleep(1.5)
+        self.assertEqual(self.cdp.evaluate(sid, "location.href"), bad, "remembered: not flagged again")
 
     def test_page_cannot_pair_later(self):
         self.open()

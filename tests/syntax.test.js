@@ -17,7 +17,7 @@ var FILES = [
   'src/background/requestlog.js', 'src/options/requestlog.js', 'src/shared/report.js',
   'src/shared/phishset.js', 'src/shared/scamshield.js', 'src/background/scamshield.js', 'src/warning/warning.js',
   'src/options/scamshield.js', 'src/shared/clickfix.js', 'src/content/clickfix-main.js', 'src/content/scamguard.js',
-  'src/shared/walletcheck.js', 'src/content/wallet-main.js'
+  'src/shared/walletcheck.js', 'src/content/wallet-main.js', 'src/shared/lookalike.js'
 ];
 
 FILES.forEach(function (f) {

@@ -17,14 +17,22 @@
  * phishing check or the master switch is off: no lookup and no data load. The data is loaded
  * once per worker start, on the first page to check (a header and index parse, no decoding).
  *
+ * Lookalike domains (src/shared/lookalike.js, loaded before this file): on the same trigger,
+ * after the phishing list found nothing, a host made to look like a well-known brand's site
+ * (pаypal.com, paypa1.com, metamask-verify.io, paypal.com.evil.xyz) is sent to the same page
+ * with &k=l and its registrable domain as the name. Pure string checks, no data to load;
+ * skipped while the lookalike switch, the shield or AdBrake is off, and for the sites in
+ * "scamShieldAllowLook".
+ *
  * In-page features (ClickFix guard): their content scripts (src/shared/scamshield.js
  * scriptPlan, ids "ss-*") are registered with chrome.scripting.registerContentScripts while
  * they are on and unregistered when they, the shield or AdBrake are switched off; checked at
  * every worker start, on install and on every change of "scamShield" or "settings".
  *
  * Messages from the warning page (sender must be that page of this extension):
- *   ss-allow {entry}  "Continue anyway": adds the listed name to chrome.storage.local
- *                     "scamShieldAllow" (written here only, so the next check already sees it)
+ *   ss-allow {entry, kind}  "Continue anyway": adds the listed name to chrome.storage.local
+ *                     "scamShieldAllow", or "scamShieldAllowLook" for kind 'lookalike' (written
+ *                     here only, so the next check already sees it)
  *   ss-back {entry}   "Go back": for 10 s, landing on that listed page again in this tab (the
  *                     history entry before the warning) goes back once more instead of warning;
  *                     with no page to go back to, the tab opens the new-tab page.
@@ -35,6 +43,7 @@
   var ns = self.__TAS__;
   var SS = ns.scamShield;
   var PS = ns.phishSet;
+  var LA = ns.lookalike || null;
   if (!SS || !PS || !chrome.tabs || !chrome.tabs.onUpdated) return;
 
   var SETTINGS_KEY = ns.settings ? ns.settings.STORAGE_KEY : 'settings';
@@ -43,7 +52,7 @@
   var NEW_TAB = 'chrome://newtab/';
   var log = ns.createLogger ? ns.createLogger('scam', function () { return !!(cache && cache.debug); }) : console;
 
-  var cache = null;        // { on, allow, debug }
+  var cache = null;        // { on, look, allow, allowLook, debug }
   var cacheP = null;
   var dataP = null;
   var recent = {};         // tabId -> { url, at }: the same address reported twice in a row
@@ -51,11 +60,13 @@
 
   function readState() {
     if (!cacheP) {
-      cacheP = chrome.storage.local.get([SS.STORAGE_KEY, SS.ALLOW_KEY, SETTINGS_KEY]).then(function (r) {
+      cacheP = chrome.storage.local.get([SS.STORAGE_KEY, SS.ALLOW_KEY, SS.ALLOW_LOOK_KEY, SETTINGS_KEY]).then(function (r) {
         var st = r[SETTINGS_KEY];
         cache = {
           on: SS.phishingOn(r[SS.STORAGE_KEY], st),
+          look: !!LA && SS.lookalikeOn(r[SS.STORAGE_KEY], st),
           allow: SS.cleanAllow(r[SS.ALLOW_KEY]),
+          allowLook: SS.cleanAllow(r[SS.ALLOW_LOOK_KEY]),
           debug: !!(st && st.debug === true)
         };
         return cache;
@@ -83,8 +94,8 @@
 
   function pageBase() { return chrome.runtime.getURL(SS.PAGE_PATH); }
 
-  function showWarning(tabId, url, entry) {
-    return chrome.tabs.update(tabId, { url: SS.warningUrl(pageBase(), url, entry) });
+  function showWarning(tabId, url, entry, kind) {
+    return chrome.tabs.update(tabId, { url: SS.warningUrl(pageBase(), url, entry, kind) });
   }
 
   function leave(tabId) {
@@ -93,29 +104,55 @@
     });
   }
 
-  /** Check one top-level address of a tab; resolves to the listed name that flagged it, or null. */
+  /** Warn (or, right after "Go back" from that warning, go back once more); resolves to entry. */
+  function flag(tabId, url, entry, kind) {
+    var b = backing[tabId];
+    if (b && b.entry === entry && b.until > Date.now()) {
+      delete backing[tabId];
+      return leave(tabId).then(function () { return entry; });
+    }
+    return showWarning(tabId, url, entry, kind).then(function () { return entry; });
+  }
+
+  /** The phishing-list name that flags host, or null (loads the data on first use). */
+  function phishingHit(st, host) {
+    if (!st.on || SS.isAllowed(host, st.allow)) return Promise.resolve(null);
+    return loadData().then(function (set) {
+      var t0 = Date.now();
+      var entry = set.lookup(host);
+      log.debug('checked', host, '->', entry, 'in', Date.now() - t0, 'ms');
+      if (entry && SS.isAllowed(host, (cache || st).allow)) return null;   // allowed while the data loaded
+      return entry;
+    });
+  }
+
+  /** The lookalike result for host ({ brand, entry, ... }), or null. */
+  function lookalikeHit(st, host) {
+    if (!st.look || SS.isAllowed(host, st.allowLook)) return null;
+    var t0 = Date.now();
+    var r = LA.check(host);
+    log.debug('lookalike', host, '->', r && r.brand, 'in', Date.now() - t0, 'ms');
+    if (!r || SS.isAllowed(r.entry, (cache || st).allowLook) || !SS.validHost(r.entry)) return null;
+    return r;
+  }
+
+  /**
+   * Check one top-level address of a tab: the phishing list first, then lookalike domains.
+   * Resolves to the name that flagged it (listed name or registrable domain), or null.
+   */
   function check(tabId, url) {
     var now = Date.now();
     var last = recent[tabId];
     if (last && last.url === url && now - last.at < REPEAT_MS) return Promise.resolve(null);
     recent[tabId] = { url: url, at: now };
-    if (!SS.webHost(url)) return Promise.resolve(null);
+    var host = SS.webHost(url);
+    if (!host) return Promise.resolve(null);
     return readState().then(function (st) {
-      if (!st.on) return null;
-      var c = SS.shouldCheck(url, st.allow);
-      if (!c) return null;
-      return loadData().then(function (set) {
-        var t0 = Date.now();
-        var entry = set.lookup(c.host);
-        log.debug('checked', c.host, '->', entry, 'in', Date.now() - t0, 'ms');
-        if (!entry) return null;
-        if (SS.isAllowed(c.host, (cache || st).allow)) return null;   // allowed while the data loaded
-        var b = backing[tabId];
-        if (b && b.entry === entry && b.until > Date.now()) {
-          delete backing[tabId];
-          return leave(tabId).then(function () { return entry; });
-        }
-        return showWarning(tabId, url, entry).then(function () { return entry; });
+      if (!st.on && !st.look) return null;
+      return phishingHit(st, host).then(function (entry) {
+        if (entry) return flag(tabId, url, entry, 'phishing');
+        var r = lookalikeHit(cache || st, host);
+        return r ? flag(tabId, url, r.entry, 'lookalike') : null;
       });
     }).catch(function (e) {
       log.warn('check failed', e && e.message ? e.message : e);
@@ -137,7 +174,7 @@
 
   chrome.storage.onChanged.addListener(function (changes, area) {
     if (area !== 'local') return;
-    if (changes[SS.STORAGE_KEY] || changes[SS.ALLOW_KEY] || changes[SETTINGS_KEY]) {
+    if (changes[SS.STORAGE_KEY] || changes[SS.ALLOW_KEY] || changes[SS.ALLOW_LOOK_KEY] || changes[SETTINGS_KEY]) {
       cacheP = null;
       cache = null;
       recent = {};
@@ -199,12 +236,14 @@
       sendResponse({ ok: true });
       return false;
     }
+    var look = msg.kind === 'lookalike';
+    var key = look ? SS.ALLOW_LOOK_KEY : SS.ALLOW_KEY;
     allowChain = allowChain.then(function () {
-      return chrome.storage.local.get(SS.ALLOW_KEY).then(function (r) {
+      return chrome.storage.local.get(key).then(function (r) {
         var o = {};
-        o[SS.ALLOW_KEY] = SS.addAllow(r[SS.ALLOW_KEY], msg.entry);
+        o[key] = SS.addAllow(r[key], msg.entry);
         return chrome.storage.local.set(o).then(function () {
-          if (cache) cache.allow = o[SS.ALLOW_KEY];
+          if (cache) cache[look ? 'allowLook' : 'allow'] = o[key];
           if (tabId !== null) delete backing[tabId];
         });
       });

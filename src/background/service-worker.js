@@ -33,7 +33,7 @@ try {
 importScripts('/src/shared/blocking.js', '/src/shared/userfilters.js', '/src/shared/pickertoken.js', '/src/shared/sitemodes.js', '/src/shared/requestlog.js', '/src/shared/filterlist.js', '/src/shared/lists.js', '/src/shared/hotfix.js', '/src/background/general.js',
   '/src/background/updater.js', '/src/background/hotfix.js', '/src/background/requestlog.js');
 // Scam shield: local phishing-domain check (no network; rules/phishing.bin).
-importScripts('/src/shared/phishset.js', '/src/shared/scamshield.js', '/src/background/scamshield.js');
+importScripts('/src/shared/phishset.js', '/src/shared/scamshield.js', '/src/shared/lookalike.js', '/src/background/scamshield.js');
 
 (function () {
   'use strict';

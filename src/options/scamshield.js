@@ -1,6 +1,7 @@
 /*
  * Options page: the Scam shield switch (chrome.storage.local "scamShield".enabled) and the
- * remembered "Continue anyway" sites ("scamShieldAllow", src/shared/scamshield.js).
+ * remembered "Continue anyway" sites ("scamShieldAllow" and, for lookalike warnings,
+ * "scamShieldAllowLook"; src/shared/scamshield.js).
  */
 /* global chrome */
 (function () {
@@ -20,9 +21,9 @@
   }
 
   function load() {
-    return chrome.storage.local.get([SS.STORAGE_KEY, SS.ALLOW_KEY]).then(function (r) {
+    return chrome.storage.local.get([SS.STORAGE_KEY, SS.ALLOW_KEY, SS.ALLOW_LOOK_KEY]).then(function (r) {
       shield = SS.normalize(r[SS.STORAGE_KEY]);
-      allow = SS.cleanAllow(r[SS.ALLOW_KEY]);
+      allow = SS.cleanAllow(SS.cleanAllow(r[SS.ALLOW_KEY]).concat(SS.cleanAllow(r[SS.ALLOW_LOOK_KEY])));
       render();
     });
   }
@@ -38,7 +39,7 @@
   });
 
   $('ss-forget').addEventListener('click', function () {
-    chrome.storage.local.remove(SS.ALLOW_KEY).then(function () {
+    chrome.storage.local.remove([SS.ALLOW_KEY, SS.ALLOW_LOOK_KEY]).then(function () {
       allow = [];
       render();
       $('ss-forget-done').textContent = 'Forgotten.';
@@ -46,7 +47,7 @@
   });
 
   chrome.storage.onChanged.addListener(function (changes, area) {
-    if (area === 'local' && (changes[SS.STORAGE_KEY] || changes[SS.ALLOW_KEY])) load();
+    if (area === 'local' && (changes[SS.STORAGE_KEY] || changes[SS.ALLOW_KEY] || changes[SS.ALLOW_LOOK_KEY])) load();
   });
 
   load();

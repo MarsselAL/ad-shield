@@ -6,14 +6,18 @@
  * src/background/scamshield.js.
  *
  * chrome.storage.local:
- *   "scamShield"      { enabled, phishing, clickfix, wallet }: enabled = the whole shield
- *                     (options page switch), phishing = the phishing-list check, clickfix = the
- *                     ClickFix / fake-CAPTCHA clipboard guard (src/content/clickfix-main.js +
- *                     scamguard.js), wallet = the wallet-request warnings
- *                     (src/content/wallet-main.js + src/shared/walletcheck.js); all default true, a missing or invalid key takes its default (older
- *                     installs get the shield on).
+ *   "scamShield"      { enabled, phishing, clickfix, wallet, lookalike }: enabled = the whole
+ *                     shield (options page switch), phishing = the phishing-list check,
+ *                     clickfix = the ClickFix / fake-CAPTCHA clipboard guard
+ *                     (src/content/clickfix-main.js + scamguard.js), wallet = the wallet-request
+ *                     warnings (src/content/wallet-main.js + src/shared/walletcheck.js),
+ *                     lookalike = the lookalike-domain warning (src/shared/lookalike.js); all
+ *                     default true, a missing or invalid key takes its default (older installs
+ *                     get the shield on).
  *   "scamShieldAllow" sorted list of listed names the user chose "Continue anyway" for; a page
  *                     whose host is one of them or under one is never flagged again.
+ *   "scamShieldAllowLook" the same for lookalike warnings (kept apart, so a site allowed as a
+ *                     lookalike is still flagged if it later appears on the phishing list).
  * The master switch (settings.enabled, src/shared/settings.js) turns the shield off too.
  *
  * scriptPlan(): the content scripts of the in-page features, registered by
@@ -26,6 +30,8 @@
 
   var STORAGE_KEY = 'scamShield';
   var ALLOW_KEY = 'scamShieldAllow';
+  var ALLOW_LOOK_KEY = 'scamShieldAllowLook';
+  var KINDS = { p: 'phishing', l: 'lookalike' };
   var DATA_PATH = 'rules/phishing.bin';
   var PAGE_PATH = 'src/warning/warning.html';
   var MAX_ALLOW = 1000;
@@ -36,7 +42,7 @@
   var WEB = ['http://*/*', 'https://*/*'];
 
   function defaults() {
-    return { enabled: true, phishing: true, clickfix: true, wallet: true };
+    return { enabled: true, phishing: true, clickfix: true, wallet: true, lookalike: true };
   }
 
   /** Stored (possibly missing or corrupt) value -> valid settings; never throws. */
@@ -53,6 +59,11 @@
     var s = normalize(shield);
     var master = !settings || typeof settings !== 'object' || settings.enabled !== false;
     return master && s.enabled && s.phishing;
+  }
+
+  /** True when page hosts are to be checked for lookalikes of well-known brands. */
+  function lookalikeOn(shield, settings) {
+    return masterOn(shield, settings) && normalize(shield).lookalike;
   }
 
   function masterOn(shield, settings) {
@@ -151,14 +162,18 @@
     return { host: host };
   }
 
-  /** chrome-extension://<id>/src/warning/warning.html?u=<page address>&m=<listed name> */
-  function warningUrl(pageBase, url, entry) {
-    return pageBase + '?u=' + encodeURIComponent(url) + '&m=' + encodeURIComponent(entry);
+  /**
+   * chrome-extension://<id>/src/warning/warning.html?u=<page address>&m=<listed name>, plus
+   * &k=l for a lookalike warning (kind 'lookalike'; m is then the site's registrable domain).
+   */
+  function warningUrl(pageBase, url, entry, kind) {
+    return pageBase + '?u=' + encodeURIComponent(url) + '&m=' + encodeURIComponent(entry) + (kind === 'lookalike' ? '&k=l' : '');
   }
 
   /**
-   * The warning page's query string -> { url, host, entry } or null. The address must be http(s)
-   * with a valid host, and the listed name must be that host or one of its parents.
+   * The warning page's query string -> { url, host, entry, kind } or null. The address must be
+   * http(s) with a valid host, and the listed name must be that host or one of its parents;
+   * kind is 'phishing' (no k) or 'lookalike' (k=l).
    */
   function parseWarning(search) {
     if (typeof search !== 'string') return null;
@@ -168,19 +183,21 @@
       var i = pair.indexOf('=');
       if (i <= 0) return;
       var k = pair.slice(0, i);
-      if (k !== 'u' && k !== 'm' || Object.prototype.hasOwnProperty.call(params, k)) { params.bad = true; return; }
+      if (k !== 'u' && k !== 'm' && k !== 'k' || Object.prototype.hasOwnProperty.call(params, k)) { params.bad = true; return; }
       try { params[k] = decodeURIComponent(pair.slice(i + 1)); } catch (e) { params.bad = true; }
     });
     if (params.bad || typeof params.u !== 'string' || typeof params.m !== 'string') return null;
+    if (params.k !== undefined && !Object.prototype.hasOwnProperty.call(KINDS, params.k)) return null;
     var host = webHost(params.u);
     var entry = validHost(params.m);
     if (!host || !entry || !covers(entry, host)) return null;
-    return { url: params.u, host: host, entry: entry };
+    return { url: params.u, host: host, entry: entry, kind: KINDS[params.k || 'p'] };
   }
 
   ns.scamShield = {
     STORAGE_KEY: STORAGE_KEY,
     ALLOW_KEY: ALLOW_KEY,
+    ALLOW_LOOK_KEY: ALLOW_LOOK_KEY,
     DATA_PATH: DATA_PATH,
     PAGE_PATH: PAGE_PATH,
     MAX_ALLOW: MAX_ALLOW,
@@ -191,6 +208,7 @@
     scriptPlan: scriptPlan,
     normalize: normalize,
     phishingOn: phishingOn,
+    lookalikeOn: lookalikeOn,
     validHost: validHost,
     webHost: webHost,
     covers: covers,

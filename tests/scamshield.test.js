@@ -66,7 +66,7 @@ globalThis.fetch = function (url) {
 };
 
 loadSrc('src/config.js', 'src/shared/settings.js', 'src/shared/logger.js', 'src/shared/phishset.js', 'src/shared/scamshield.js',
-  'src/background/scamshield.js');
+  'src/shared/lookalike.js', 'src/background/scamshield.js');
 var ns = globalThis.__TAS__;
 var PS = ns.phishSet, SS = ns.scamShield, BG = ns.scamShieldBg;
 
@@ -134,12 +134,16 @@ test('damaged files are refused', function () {
 
 // ------------------------------------------------------------------ pure decisions
 test('settings: defaults on, filled in for older installs, master switch and sub-switch', function () {
-  assert.deepEqual(SS.normalize(undefined), { enabled: true, phishing: true, clickfix: true, wallet: true });
-  assert.deepEqual(SS.normalize({ enabled: 'x', phishing: false }), { enabled: true, phishing: false, clickfix: true, wallet: true });
+  assert.deepEqual(SS.normalize(undefined), { enabled: true, phishing: true, clickfix: true, wallet: true, lookalike: true });
+  assert.deepEqual(SS.normalize({ enabled: 'x', phishing: false }), { enabled: true, phishing: false, clickfix: true, wallet: true, lookalike: true });
   assert.ok(SS.phishingOn(undefined, undefined));
   assert.notOk(SS.phishingOn({ enabled: false }, {}));
   assert.notOk(SS.phishingOn({ phishing: false }, {}));
   assert.notOk(SS.phishingOn({}, { enabled: false }));
+  assert.ok(SS.lookalikeOn(undefined, undefined));
+  assert.notOk(SS.lookalikeOn({ lookalike: false }, {}));
+  assert.notOk(SS.lookalikeOn({ enabled: false }, {}));
+  assert.notOk(SS.lookalikeOn({}, { enabled: false }));
 });
 
 test('only http(s) pages with a host name are checked', function () {
@@ -165,7 +169,12 @@ test('allow list: add, covers subdomains, dedupe, invalid ignored', function () 
 test('warning page address round-trips and is validated', function () {
   var u = SS.warningUrl(PAGE, 'https://a.evil.test/login?x=1&y=2#h', 'evil.test');
   var q = u.slice(u.indexOf('?'));
-  assert.deepEqual(SS.parseWarning(q), { url: 'https://a.evil.test/login?x=1&y=2#h', host: 'a.evil.test', entry: 'evil.test' });
+  assert.deepEqual(SS.parseWarning(q), { url: 'https://a.evil.test/login?x=1&y=2#h', host: 'a.evil.test', entry: 'evil.test', kind: 'phishing' });
+  var lq = SS.warningUrl(PAGE, 'https://www.paypa1.com/', 'paypa1.com', 'lookalike');
+  assert.equal(lq.slice(-4), '&k=l');
+  assert.deepEqual(SS.parseWarning(lq.slice(lq.indexOf('?'))), { url: 'https://www.paypa1.com/', host: 'www.paypa1.com', entry: 'paypa1.com', kind: 'lookalike' });
+  assert.equal(SS.parseWarning(lq.slice(lq.indexOf('?')) + '&k=l'), null, 'duplicate kind');
+  assert.equal(SS.parseWarning('?u=' + encodeURIComponent('https://a.evil.test/') + '&m=evil.test&k=x'), null, 'unknown kind');
   assert.equal(SS.parseWarning('?u=' + encodeURIComponent('javascript:alert(1)') + '&m=evil.test'), null);
   assert.equal(SS.parseWarning('?u=' + encodeURIComponent('https://good.test/') + '&m=evil.test'), null, 'entry must cover the host');
   assert.equal(SS.parseWarning('?u=' + encodeURIComponent('https://a.evil.test/') + '&m=evil.test&u=x'), null, 'duplicate key');
@@ -293,11 +302,82 @@ test('background: "Go back" skips the listed history entry; no history -> new ta
   });
 });
 
+test('background: a lookalike host goes to the warning page in lookalike mode; phishing list first', function () {
+  reset({});
+  return BG.check(20, 'https://www.paypa1.com/signin').then(function (entry) {
+    assert.equal(entry, 'paypa1.com');
+    assert.deepEqual(calls.update, [[20, SS.warningUrl(PAGE, 'https://www.paypa1.com/signin', 'paypa1.com', 'lookalike')]]);
+    return BG.check(20, 'https://www.paypal.com/signin');
+  }).then(function (entry) {
+    assert.equal(entry, null, 'the real site');
+    return BG.check(20, 'https://evil.test/');
+  }).then(function (entry) {
+    assert.equal(entry, 'evil.test');
+    assert.equal(calls.update[1][1], SS.warningUrl(PAGE, 'https://evil.test/', 'evil.test'), 'listed: phishing mode');
+  });
+});
+
+test('background: lookalike off (switch, shield or AdBrake) = no lookalike check; phishing unaffected', function () {
+  var cases = [{ scamShield: { lookalike: false } }, { scamShield: { enabled: false } }, { settings: { enabled: false } }];
+  var chain = Promise.resolve();
+  cases.forEach(function (store, i) {
+    chain = chain.then(function () {
+      reset(store);
+      return BG.check(21, 'https://metamask-verify.app/' + i);
+    }).then(function (entry) {
+      assert.equal(entry, null, JSON.stringify(store));
+      assert.equal(calls.update.length, 0);
+    });
+  });
+  return chain.then(function () {
+    reset({ scamShield: { lookalike: false } });
+    return BG.check(21, 'https://evil.test/x');
+  }).then(function (entry) {
+    assert.equal(entry, 'evil.test', 'phishing check still on');
+    reset({ scamShield: { phishing: false } });
+    return BG.check(21, 'https://metamask-verify.app/y');
+  }).then(function (entry) {
+    assert.equal(entry, 'metamask-verify.app', 'lookalike on without the phishing check');
+    assert.equal(calls.fetch.length, 0, 'no phishing data load for it');
+  });
+});
+
+test('background: "Continue anyway" on a lookalike warning uses its own allow list', function () {
+  reset({});
+  var page = { id: 'test-id', url: PAGE + '?u=x&m=paypa1.com&k=l', tab: { id: 22 } };
+  return sendMessage({ type: 'ss-allow', entry: 'paypa1.com', kind: 'lookalike' }, page).then(function (r) {
+    assert.deepEqual(r.resp, { ok: true });
+    assert.deepEqual(local.scamShieldAllowLook, ['paypa1.com']);
+    assert.equal(local.scamShieldAllow, undefined, 'phishing allow list untouched');
+    return BG.check(22, 'https://login.paypa1.com/');
+  }).then(function (entry) {
+    assert.equal(entry, null, 'allowed lookalike not flagged again');
+    return BG.check(22, 'https://paypal-login.com/');
+  }).then(function (entry) {
+    assert.equal(entry, 'paypal-login.com', 'other lookalikes still flagged');
+    reset({ scamShieldAllowLook: ['evil.test'] });
+    return BG.check(22, 'https://evil.test/z');
+  }).then(function (entry) {
+    assert.equal(entry, 'evil.test', 'a lookalike allowance does not cover the phishing list');
+  });
+});
+
+test('background: "Go back" from a lookalike warning skips that entry once', function () {
+  reset({});
+  var page = { id: 'test-id', url: PAGE + '?u=x&m=paypa1.com&k=l', tab: { id: 23 } };
+  return sendMessage({ type: 'ss-back', entry: 'paypa1.com' }, page).then(function () {
+    return BG.check(23, 'https://paypa1.com/');
+  }).then(function () {
+    assert.deepEqual(calls.goBack, [23]);
+    assert.equal(calls.update.length, 0);
+  });
+});
+
 test('background: install fills scamShield defaults for older installs', function () {
   reset({ scamShield: { enabled: false } });
   installedListeners.forEach(function (fn) { fn({ reason: 'update' }); });
   return flush().then(function () {
-    assert.deepEqual(local.scamShield, { enabled: false, phishing: true, clickfix: true, wallet: true });
+    assert.deepEqual(local.scamShield, { enabled: false, phishing: true, clickfix: true, wallet: true, lookalike: true });
   });
 });
 
