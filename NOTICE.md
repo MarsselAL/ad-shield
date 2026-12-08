@@ -30,6 +30,11 @@ AdBrake's own code is MIT licensed (see `LICENSE`). The package also contains:
    DuckDuckGo's `amp-links.json` (duckduckgo/privacy-configuration, Apache-2.0) and Brave's
    `debounce.json` (brave/adblock-lists, MPL-2.0). Patterns only, rewritten as our own DNR rules;
    the list itself is our own (MIT). Details: `rules/NOTICE.md`.
+7. **Phishing-domain data** in `rules/phishing.bin` (built by `tools/build_phishing.py`, used by
+   the Scam shield): host names from Phishing.Database (MIT, Copyright (c) 2018-2025 Mitchell
+   Krog, Nissar Chababy and the Phishing.Database contributors) and MetaMask's
+   eth-phishing-detect (Don't Be A Dick Public License 1.2, credit: MetaMask), stored as hashes.
+   Details, the MIT notice and changes: `rules/NOTICE.md`.
 
 The converter (`tools/filterlist.py`) and the autoconsent integration
 (`src/background/general.js`) are this project's own code; no code from uBlock Origin (Lite) or

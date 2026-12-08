@@ -55,3 +55,38 @@ entry's `source` line says which):
 
 Attribution: **DuckDuckGo, Inc.** and **Brave Software, Inc.** No file was copied; the patterns
 were rewritten as anchored DNR regular expressions with https-only targets.
+
+## Phishing-domain data (`phishing.bin`)
+
+`phishing.bin` (built by `tools/build_phishing.py`; sources, sizes, sha256 and counts in
+`phishing-info.json`) is a compact hash set of host names taken from two public lists:
+
+| Source | Licence |
+|---|---|
+| Phishing.Database, `phishing-domains-ACTIVE.txt` (https://github.com/Phishing-Database/Phishing.Database) | MIT License. Copyright (c) 2018-2025 Mitchell Krog - github.com/mitchellkrogza; Copyright (c) 2018-2025 Nissar Chababy - github.com/funilrys; Copyright (c) 2018-2025 Phishing.Database Contributors - github.com/Phishing-Database |
+| MetaMask eth-phishing-detect, `src/config.json` `blacklist` (https://github.com/MetaMask/eth-phishing-detect) | Don't Be A Dick Public License 1.2 (https://github.com/philsturgeon/dbad), Copyright (C) 2018 kumavis |
+
+Attribution: **Mitchell Krog, Nissar Chababy and the Phishing.Database contributors**, and
+**MetaMask** (eth-phishing-detect). The MIT licence text of Phishing.Database:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+> and associated documentation files (the "Software"), to deal in the Software without
+> restriction, including without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+> Software is furnished to do so, subject to the following conditions: The above copyright notice
+> and this permission notice shall be included in all copies or substantial portions of the
+> Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+> INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE
+> AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Changes made: only host names were kept (lowercased, internationalised names in punycode); IP
+addresses, URLs with paths (the host part is not kept), one-label names and invalid entries were
+left out; eth-phishing-detect entries equal to, under or above one of its `whitelist` hosts were
+left out; hosts on our own never-flag list (`phishing_never.txt`, MIT) and hosts under another
+listed host were left out; the two lists were merged and stored as 64-bit hashes (Golomb-Rice
+coded), so the file does not contain the names themselves. The lists are not otherwise edited.
+
+`phishing_never.txt` is this project's own hand-written list (MIT).
+

@@ -1,0 +1,70 @@
+{
+  "built": "2026-12-05T23:49:56Z",
+  "bytes": 1492640,
+  "counts": {
+    "both": 453,
+    "ethPhishingDetect": {
+      "blacklist": 120893,
+      "hosts": 118379,
+      "invalid": 2514,
+      "whitelist": 59,
+      "whitelisted": 0
+    },
+    "hosts": 493950,
+    "merged": 504523,
+    "never": {
+      "exact": 68,
+      "trees": 55
+    },
+    "neverDropped": [
+      "79.docs.google.com",
+      "appengine.google.com",
+      "bit.ly",
+      "click.email.microsoftonline.com",
+      "cloudflare-ipfs.com",
+      "dweb.link",
+      "firebasestorage.googleapis.com",
+      "gateway.pinata.cloud",
+      "l.instagram.com",
+      "nftstorage.link",
+      "plus.google.com",
+      "sites.google.com",
+      "storage.cloud.google.com",
+      "w3s.link"
+    ],
+    "phishingDatabase": {
+      "hosts": 386597,
+      "invalid": 5566,
+      "lines": 392178
+    },
+    "underListedParent": 10559
+  },
+  "file": "rules/phishing.bin",
+  "format": {
+    "block": 128,
+    "falsePositivePerName": 2.384185791015625e-07,
+    "riceParameter": 22,
+    "version": 1
+  },
+  "never": "rules/phishing_never.txt",
+  "sha256": "840ed9db3fe2ed8a6b2e1d75534a15d6c26cd1ca1303476508cb37b64c43c018",
+  "sources": {
+    "ethPhishingDetect": {
+      "bytes": 3606925,
+      "configVersion": 2,
+      "home": "https://github.com/MetaMask/eth-phishing-detect",
+      "licence": "Don't Be A Dick Public License 1.2",
+      "name": "MetaMask eth-phishing-detect (src/config.json blacklist)",
+      "sha256": "8f8cf1b5262033735891fbeb5b5d0631d2e602e39d5b0046f2f6a3dd0cabf86c",
+      "url": "https://raw.githubusercontent.com/MetaMask/eth-phishing-detect/main/src/config.json"
+    },
+    "phishingDatabase": {
+      "bytes": 11023128,
+      "home": "https://github.com/Phishing-Database/Phishing.Database",
+      "licence": "MIT",
+      "name": "Phishing.Database (phishing-domains-ACTIVE.txt)",
+      "sha256": "70c6c2e24e6b3484e7ace27b079723e55937bc1f4cbd98bea38a472ec8e37326",
+      "url": "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt"
+    }
+  }
+}

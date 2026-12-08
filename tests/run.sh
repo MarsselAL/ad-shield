@@ -2,6 +2,7 @@
 # Rebuilds the content-script bundles (tools/build.py), runs every tests/*.test.js with macOS
 # JavaScriptCore (offline, synthetic fixtures only; tests/bundle.test.js loads the bundles),
 # then runs tests/test_rules.py (filter converter + every generated DNR rule against the schema),
+# tests/test_phishing.py (the Scam shield's phishing-set builder, fixture and packaged data),
 # tests/test_package.py (the shareable zip: INSTALL.txt in, development files out), tests/test_qr.py
 # (the support QR codes match src/shared/donate.js), tests/test_startup_bench.py (statistics of
 # tools/startup_bench.py), tests/test_hotfix_crypto.py (real Ed25519 round trip of the hotfix
@@ -31,7 +32,7 @@ for t in tests/*.test.js; do
   fi
 done
 
-for py in tests/test_rules.py tests/test_package.py tests/test_qr.py tests/test_startup_bench.py tests/test_hotfix_crypto.py tests/test_popup_layout.py tests/test_picker_live.py; do
+for py in tests/test_rules.py tests/test_phishing.py tests/test_package.py tests/test_qr.py tests/test_startup_bench.py tests/test_hotfix_crypto.py tests/test_popup_layout.py tests/test_picker_live.py; do
   echo "== $py"
   files=$((files + 1))
   out="$(python3 -I "$py" 2>&1)"; code=$?

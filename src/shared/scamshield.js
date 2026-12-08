@@ -1,0 +1,159 @@
+/*
+ * Scam shield: settings, the "Continue anyway" allow list, and the pure decisions of the
+ * phishing check (which pages are checked, the warning-page address and its validation).
+ * No chrome.* or DOM use, so it runs in the service worker, the warning page, the options page
+ * and the jsc tests. The lookup itself is src/shared/phishset.js; the run-time check is
+ * src/background/scamshield.js.
+ *
+ * chrome.storage.local:
+ *   "scamShield"      { enabled, phishing }: enabled = the whole shield (options page switch),
+ *                     phishing = the phishing-list check; both default true, a missing or
+ *                     invalid key takes its default (older installs get the shield on).
+ *   "scamShieldAllow" sorted list of listed names the user chose "Continue anyway" for; a page
+ *                     whose host is one of them or under one is never flagged again.
+ * The master switch (settings.enabled, src/shared/settings.js) turns the shield off too.
+ */
+(function (root) {
+  'use strict';
+  var ns = root.__TAS__ = root.__TAS__ || {};
+
+  var STORAGE_KEY = 'scamShield';
+  var ALLOW_KEY = 'scamShieldAllow';
+  var DATA_PATH = 'rules/phishing.bin';
+  var PAGE_PATH = 'src/warning/warning.html';
+  var MAX_ALLOW = 1000;
+  var MAX_URL = 8192;
+  var HOST_RE = /^[a-z0-9_-]+(\.[a-z0-9_-]+)+$/;
+  var SOURCES = ['Phishing.Database', 'MetaMask eth-phishing-detect'];
+
+  function defaults() {
+    return { enabled: true, phishing: true };
+  }
+
+  /** Stored (possibly missing or corrupt) value -> valid settings; never throws. */
+  function normalize(stored) {
+    var d = defaults();
+    var s = stored && typeof stored === 'object' ? stored : {};
+    var out = {};
+    Object.keys(d).forEach(function (k) { out[k] = typeof s[k] === 'boolean' ? s[k] : d[k]; });
+    return out;
+  }
+
+  /** True when pages are to be checked against the phishing list. */
+  function phishingOn(shield, settings) {
+    var s = normalize(shield);
+    var master = !settings || typeof settings !== 'object' || settings.enabled !== false;
+    return master && s.enabled && s.phishing;
+  }
+
+  /** A listed-name-like host (lowercase ASCII, two or more labels, not an IPv4 address) or null. */
+  function validHost(h) {
+    if (typeof h !== 'string' || !h || h.length > 253 || !HOST_RE.test(h)) return null;
+    if (/^\d+$/.test(h.slice(h.lastIndexOf('.') + 1))) return null;
+    return h;
+  }
+
+  /**
+   * The host of a top-level page address that the shield checks: http(s) only, lowercase, no
+   * user info or port; null for every other scheme, IP addresses and malformed addresses.
+   * (Chrome reports tab URLs in canonical form: lowercase punycode host.)
+   */
+  function webHost(url) {
+    if (typeof url !== 'string' || url.length > MAX_URL) return null;
+    var m = /^https?:\/\/([^/?#\\]*)/.exec(url);
+    if (!m) return null;
+    var auth = m[1];
+    auth = auth.slice(auth.lastIndexOf('@') + 1);
+    if (auth.charAt(0) === '[') return null;               // IPv6 literal
+    auth = auth.replace(/:\d*$/, '').toLowerCase();
+    if (auth.charAt(auth.length - 1) === '.') auth = auth.slice(0, -1);
+    return validHost(auth);
+  }
+
+  function covers(entry, host) {
+    return host === entry || (host.length > entry.length && host.slice(-(entry.length + 1)) === '.' + entry);
+  }
+
+  function cleanAllow(list) {
+    var seen = {}, out = [];
+    (Array.isArray(list) ? list : []).forEach(function (x) {
+      var h = validHost(typeof x === 'string' ? x.toLowerCase() : null);
+      if (h && !seen[h]) { seen[h] = true; out.push(h); }
+    });
+    out.sort();
+    return out.slice(0, MAX_ALLOW);
+  }
+
+  function isAllowed(host, list) {
+    if (!host || !Array.isArray(list)) return false;
+    for (var i = 0; i < list.length; i++) if (typeof list[i] === 'string' && covers(list[i], host)) return true;
+    return false;
+  }
+
+  /** The allow list with `entry` added (unchanged when the entry is invalid or covered). */
+  function addAllow(list, entry) {
+    var cur = cleanAllow(list);
+    var h = validHost(entry);
+    if (!h || isAllowed(h, cur)) return cur;
+    if (cur.length >= MAX_ALLOW) cur = cur.slice(1);       // drop the alphabetically first one
+    return cleanAllow(cur.concat([h]));
+  }
+
+  /**
+   * What to do with a top-level page address: null (not checked: not http(s), allowed, shield
+   * off) or { host } to look up. `allow` is the stored allow list.
+   */
+  function shouldCheck(url, allow) {
+    var host = webHost(url);
+    if (!host || isAllowed(host, allow)) return null;
+    return { host: host };
+  }
+
+  /** chrome-extension://<id>/src/warning/warning.html?u=<page address>&m=<listed name> */
+  function warningUrl(pageBase, url, entry) {
+    return pageBase + '?u=' + encodeURIComponent(url) + '&m=' + encodeURIComponent(entry);
+  }
+
+  /**
+   * The warning page's query string -> { url, host, entry } or null. The address must be http(s)
+   * with a valid host, and the listed name must be that host or one of its parents.
+   */
+  function parseWarning(search) {
+    if (typeof search !== 'string') return null;
+    var q = search.charAt(0) === '?' ? search.slice(1) : search;
+    var params = {};
+    q.split('&').forEach(function (pair) {
+      var i = pair.indexOf('=');
+      if (i <= 0) return;
+      var k = pair.slice(0, i);
+      if (k !== 'u' && k !== 'm' || Object.prototype.hasOwnProperty.call(params, k)) { params.bad = true; return; }
+      try { params[k] = decodeURIComponent(pair.slice(i + 1)); } catch (e) { params.bad = true; }
+    });
+    if (params.bad || typeof params.u !== 'string' || typeof params.m !== 'string') return null;
+    var host = webHost(params.u);
+    var entry = validHost(params.m);
+    if (!host || !entry || !covers(entry, host)) return null;
+    return { url: params.u, host: host, entry: entry };
+  }
+
+  ns.scamShield = {
+    STORAGE_KEY: STORAGE_KEY,
+    ALLOW_KEY: ALLOW_KEY,
+    DATA_PATH: DATA_PATH,
+    PAGE_PATH: PAGE_PATH,
+    MAX_ALLOW: MAX_ALLOW,
+    SOURCES: SOURCES,
+    defaults: defaults,
+    normalize: normalize,
+    phishingOn: phishingOn,
+    validHost: validHost,
+    webHost: webHost,
+    covers: covers,
+    cleanAllow: cleanAllow,
+    isAllowed: isAllowed,
+    addAllow: addAllow,
+    shouldCheck: shouldCheck,
+    warningUrl: warningUrl,
+    parseWarning: parseWarning
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

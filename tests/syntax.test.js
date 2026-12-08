@@ -14,7 +14,9 @@ var FILES = [
   'src/scriptlets/lib.js', 'src/scriptlets/runner.js', 'build/scriptlets-main.js',
   'src/shared/selector.js', 'src/shared/pickerguard.js', 'src/shared/pickertoken.js', 'src/shared/userfilters.js', 'src/content/picker.js', 'src/content/gpc.js', 'src/shared/donate.js', 'src/shared/supportprompt.js',
   'src/content/clickguard.js', 'src/shared/sitemodes.js', 'src/shared/requestlog.js',
-  'src/background/requestlog.js', 'src/options/requestlog.js', 'src/shared/report.js'
+  'src/background/requestlog.js', 'src/options/requestlog.js', 'src/shared/report.js',
+  'src/shared/phishset.js', 'src/shared/scamshield.js', 'src/background/scamshield.js', 'src/warning/warning.js',
+  'src/options/scamshield.js'
 ];
 
 FILES.forEach(function (f) {

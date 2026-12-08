@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>AdBrake – Possible phishing site</title>
+  <link rel="stylesheet" href="../ui/common.css">
+  <link rel="stylesheet" href="warning.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span></div>
+  <main>
+    <section class="card warn" aria-labelledby="ss-title">
+      <svg class="warn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M12 8v5M12 16.2v.01"/></svg>
+      <h1 id="ss-title">This site may be a phishing site</h1>
+      <p id="ss-lead">AdBrake stopped loading <strong id="ss-host" class="host"></strong> because <strong id="ss-entry" class="host"></strong> is on a public list of phishing sites: <span id="ss-sources"></span>.</p>
+      <p class="muted">Phishing sites copy real ones to steal passwords, card numbers or crypto wallets. Nothing was sent to anyone: the check uses a list built into AdBrake.</p>
+      <p class="muted address">Address: <span id="ss-url"></span></p>
+      <p id="ss-bad" class="muted" hidden>This warning page was opened without a valid address.</p>
+      <div class="actions">
+        <button class="primary" id="ss-back" type="button">Go back</button>
+        <button id="ss-continue" type="button">Continue anyway</button>
+      </div>
+      <p class="muted small">"Continue anyway" remembers your choice for <span id="ss-entry2" class="host"></span> on this device. You can turn the Scam shield off or forget remembered sites in AdBrake's settings.</p>
+      <p id="ss-error" class="muted small" role="alert"></p>
+    </section>
+  </main>
+  <script src="../shared/scamshield.js"></script>
+  <script src="warning.js"></script>
+</body>
+</html>
