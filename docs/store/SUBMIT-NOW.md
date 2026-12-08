@@ -1,148 +1,98 @@
-# Submit AdBrake 2.0.3: click by click
+# Submit AdBrake 2.0.7: click by click
 
-Everything here is done by **you** (logins, pushes, publishing, accepting terms, clicking Submit).
-Files are in this repo. Do the parts in this order: **A, G, C, then E and O** (the privacy
-policy URL only works after part G).
+Pushing, merging, publishing, logins, accepting terms and clicking Submit are **yours**.
+Texts to paste come from `listing.md` and `permissions.md`; images are in `images/`
+(slots: `assets-checklist.md`).
 
-Texts to paste come from `listing.md` (description etc.) and `permissions.md` (privacy answers).
-Image slots: `assets-checklist.md`. All images are in `docs/store/images/`.
+## 0. TODO-confirm (do this first, against the final merged build)
 
----
+The store text was written before the last code branch was finished. For each line: if it is true in the build, tick
+it; if not, do what it says.
 
-## A. On your Mac (5 minutes)
+- [ ] **Clipboard fake-CAPTCHA guard** ships.
+- [ ] **Wallet-signing warnings** ship.
+- [ ] **Lookalike-domain warnings** ship.
+  - If **none** of these three ship: delete the "More scam warnings" bullet in `listing.md`, the paragraph starting
+    "AdBrake can also warn about some other common scam tricks" in `privacy-policy.md`, then run
+    `python3 -I tools/privacy_html.py`.
+  - If any ship: check they really send nothing, store nothing the policy does not list and add no permission
+    (otherwise update `privacy-policy.md` and `permissions.md`).
+- [ ] **Hotfix channel is on:** `src/config.js` `hotfix.url` / `revokeUrl` are real
+  `https://marsselal.github.io/ad-shield/...` addresses, not `.invalid`, and both files open in a private window.
+  If it stays off: remove the rules-file wording (`listing.md`, `privacy-policy.md`, `permissions.md`, `README.md`,
+  `CHANGELOG.md`, image 4 in `images/src/make_pages.py`).
+- [ ] **Hotfix scope:** it still only adds block rules for YouTube / Twitch requests. If the build also applies
+  selectors or script settings, update the "today:" sentence in `privacy-policy.md` and `permissions.md`.
+- [ ] **Manifest `description`** (becomes the store summary) is the "Summary" line of `listing.md`. The old one says
+  "no remote config", which is no longer true.
+- [ ] **Popup tagline** (`src/popup/popup.html`) no longer says "faster". It should read "A cleaner and safer web.",
+  which is what the screenshots already show.
+- [ ] **Screenshots** match the final popup and settings page; if either changed: `python3 -I tools/store_shots.py`
+  (use a copy of the repo, so that Chrome's `_metadata/` folder does not land in your checkout).
 
-1. Open Terminal in the repo folder (the branch with these files, `claude/release-assets-fc71aa`).
-2. Run the tests: `bash tests/run.sh`. The last line must be `ALL TESTS PASSED`.
-3. Make the zips: `python3 -I tools/package.py`. You get two files in `dist/`:
-   - `adbrake-2.0.3-store.zip`: **upload this one to Chrome, Edge and Opera**.
-   - `adbrake-2.0.3.zip`: for the GitHub release and for sharing by hand (has INSTALL.txt).
-4. Optional last check: unzip the store zip into a new folder, open `chrome://extensions`,
-   Developer mode on, **Load unpacked**, pick that folder, open a news site, click the icon:
-   counts appear. Then remove it again.
+## A. Put the branches together
+1. Ask Claude to merge the final code branch (`claude/final-code-2-0-7-a2162b`) and the store-docs branch
+   (`claude/store-docs-2-0-7-a1a110`), then go through part 0.
+2. `bash tests/run.sh` must end with `ALL TESTS PASSED`.
+3. `python3 -I tools/live_test.py --smoke` must pass.
+4. `python3 -I tools/package.py` makes `dist/adbrake-2.0.7-store.zip` (**upload this one**) and
+   `dist/adbrake-2.0.7.zip` (GitHub release, sharing by hand).
+5. Unzip the store zip into a new folder, **Load unpacked**, and try: counts on a news site, popup **Report**
+   (preview only), Settings > Scam shield, Settings > "Update now".
 
 ## G. GitHub (github.com/MarsselAL/ad-shield)
-
-1. **Push the branch.** In Terminal: `git push -u origin claude/release-assets-fc71aa`
-   (GitHub asks you to sign in; use a personal access token or GitHub Desktop if a password is refused).
-2. **Merge into main.** On github.com, open the repo, click **Compare & pull request** for that
-   branch, base `main`. Check the files, click **Create pull request**, then **Merge pull request**
-   → **Confirm merge**.
-3. **Last look before going public.** Settings › Code security: turn on **Secret scanning** if offered.
-   The repo has no passwords or keys; the donation addresses are meant to be public.
-4. **Make it public.** Settings › General › scroll to **Danger Zone** › **Change visibility** ›
-   **Make public** › type the repo name to confirm.
-5. **Turn on Issues** (support URL): Settings › General › Features › tick **Issues**.
-6. **Turn on Pages.** Settings › **Pages** › Source: **Deploy from a branch** › Branch: `main`,
-   folder: **/docs** › **Save**. Wait 1-3 minutes, refresh: the page shows the site address.
-7. **Check the two URLs open in a private window:**
-   - https://marsselal.github.io/ad-shield/ (small landing page)
-   - https://marsselal.github.io/ad-shield/store/privacy-policy.html (privacy policy: **use this in every store**)
-8. **Repo "About" box** (cog next to About on the repo home page): Description
-   `Free, open-source ad, tracker and cookie-banner blocker for Chrome, Edge and Opera. No telemetry.`,
-   Website `https://marsselal.github.io/ad-shield/`, Topics `adblock`, `privacy`,
-   `chrome-extension`, `manifest-v3`, `cookie-banner`. Save.
-9. **Create the release.** Repo › **Releases** › **Draft a new release** ›
-   - Choose a tag: type `v2.0.3` › **Create new tag on publish**, target `main`.
-   - Title: `AdBrake 2.0.3`
-   - Notes (paste):
-     ```
-     First public release.
-     - Blocks ads, trackers, tracking cookies and cookie banners on all sites (EasyList, EasyPrivacy, EasyList Cookie List).
-     - Removes tracking parameters from links, element picker ("Hide an element"), per-site switch.
-     - Works on video sites too (YouTube, Twitch); these sites change often.
-     - No telemetry, no accounts, no remote configuration. MIT licence.
-     Install: from the browser stores (links in the README once live), or download adbrake-2.0.3.zip below and follow INSTALL.txt inside.
-     ```
-   - Attach both files from `dist/` (drag them into the box): `adbrake-2.0.3.zip` and
-     `adbrake-2.0.3-store.zip`.
-   - **Publish release**.
+Do this **before** the stores: the privacy policy and the rules file are served from here.
+1. Merge into `main` and push (your yes). The hotfix private key (`keys/`) must **not** be in the repo.
+2. Check once: repo public, Issues on, Settings › Pages = branch `main`, folder `/docs`.
+3. Wait a few minutes, then open in a private window:
+   - https://marsselal.github.io/ad-shield/store/privacy-policy.html (dated 8 December 2026)
+   - the two hotfix addresses from `src/config.js`
+4. Releases › Draft a new release › tag `v2.0.7` on `main`, title `AdBrake 2.0.7`, notes = the 2.0.7 entry of
+   `CHANGELOG.md`, attach both zips, **Publish**.
 
 ## C. Chrome Web Store (chrome.google.com/webstore/devconsole)
-
-1. **Add new item** › **Choose file** › `dist/adbrake-2.0.3-store.zip` › **Upload**.
+1. Open the AdBrake item › **Package** › **Upload new package** (no item yet: **Add new item**) ›
+   `dist/adbrake-2.0.7-store.zip`.
 2. **Store listing** tab:
    | Field | What to put |
    |---|---|
-   | Description | "Detailed description" block from `listing.md` (the text between the ``` lines) |
-   | Category | Productivity (or "Tools" if that is the list shown) |
+   | Description | "Detailed description" block from `listing.md` |
+   | Category | Productivity (or "Tools") |
    | Language | English |
    | Store icon | `images/store-icon-128.png` |
-   | Global promo video | leave empty |
-   | Screenshots | `images/shot-1-popup.png`, `shot-2-settings.png`, `shot-3-filters.png`, `shot-4-privacy.png`, `shot-5-support.png` (in this order) |
-   | Small promo tile | `images/promo-small.png` |
-   | Marquee promo tile | `images/promo-marquee.png` |
-   | Official URL | none |
+   | Screenshots | **remove the old ones**, then `shot-1-popup.png` … `shot-5-support.png` in order |
+   | Small / marquee promo tile | `images/promo-small.png`, `images/promo-marquee.png` |
    | Homepage URL | `https://marsselal.github.io/ad-shield/` |
    | Support URL | `https://github.com/MarsselAL/ad-shield/issues` |
    | Mature content | No |
-   The summary is taken from the manifest; nothing to type. Click **Save draft**.
-3. **Privacy** tab (all text in `permissions.md`):
-   - Single purpose: paste the one sentence under "Single purpose".
-   - Each permission box: paste its row from the "Permission justifications" table
-     (`declarativeNetRequest`, `declarativeNetRequestFeedback`, `scripting`, `storage`,
-     `unlimitedStorage`, `alarms`, host permission).
-   - Remote code: **No, I am not using remote code**.
-   - Data usage: tick **none** of the data types; tick the **three** certifications.
+3. **Privacy** tab (text in `permissions.md`):
+   - Single purpose, then each permission box from the table. **All were reworded: paste them again.**
+   - Remote code: **No, I am not using remote code** (if there is a comment box, add the quoted reviewer sentence).
+   - Data usage: tick **none**; tick the **three** certifications.
    - Privacy policy URL: `https://marsselal.github.io/ad-shield/store/privacy-policy.html`
-   - **Save draft**.
-4. **Distribution** tab: Free; Visibility **Unlisted** for the first review (switch to Public
-   after it passes) or Public if you prefer; Regions: all. **Save draft**.
-5. **Test instructions** (if the tab is shown): paste the "Test instructions" value from the
-   table at the end of `listing.md`.
-6. Account tab (once): a contact e-mail must be verified; it is shown publicly on the listing.
-7. Click **Submit for review**. Optional tick "Publish automatically after review": your choice.
-   Do not resubmit while it is in review (that restarts the queue).
+4. **Test instructions**: the value from the last table of `listing.md`.
+5. **Submit for review**. If the dashboard offers staged rollout, start low. Do not resubmit while in review.
 
-## E. Microsoft Edge Add-ons (partner.microsoft.com › Edge › Extensions overview)
-
-1. **Create new extension** › upload `dist/adbrake-2.0.3-store.zip`.
-2. **Availability**: Visibility **Public**, Markets: all. Save.
-3. **Properties**: Category **Productivity**; Privacy policy: **Yes**, URL
-   `https://marsselal.github.io/ad-shield/store/privacy-policy.html`; Website
-   `https://marsselal.github.io/ad-shield/`; Support contact `https://github.com/MarsselAL/ad-shield/issues`;
-   Mature content: No. Save.
-4. **Store listings** › English › Edit:
-   | Field | What to put |
-   |---|---|
-   | Description | "Detailed description" from `listing.md` |
-   | Short description | the 117-character summary from `listing.md` |
-   | Extension logo | `images/store-icon-300.png` (300x300; Edge recommends 300, accepts 128 and up) |
-   | Small promotional tile | `images/promo-small.png` |
-   | Screenshots | `shot-1` … `shot-5` |
-   | Large promotional tile | `images/promo-marquee.png` (optional) |
-   | YouTube video URL | empty |
-   | Search terms | the 7 terms in `listing.md` (Edge search terms) |
-   Save.
-5. **Submit** › "Notes for certification": paste the test instructions from `listing.md` and,
-   below them, the permission table from `permissions.md`. Click **Publish**.
+## E. Microsoft Edge Add-ons (partner.microsoft.com › Edge)
+1. Existing extension › **Update** › upload the store zip (or **Create new extension**).
+2. Properties: category Productivity; privacy policy URL, website and support URL as above.
+3. Store listings › English: description from `listing.md`; short description = its Summary line; logo
+   `images/store-icon-300.png`; the five screenshots; both promo tiles; the 7 search terms.
+4. **Publish**; in "Notes for certification" paste the test instructions and the permission table.
 
 ## O. Opera add-ons (addons.opera.com/developer)
-
-1. Sign in › **Upload extension** › `dist/adbrake-2.0.3-store.zip`.
-2. Fill in:
-   | Field | What to put |
-   |---|---|
-   | Name | `AdBrake – Ad Blocker` (no "Opera" in the name) |
-   | Summary | the 117-character summary from `listing.md` |
-   | Description | "Detailed description" from `listing.md` |
-   | Category | Productivity (or Privacy & Security if offered) |
-   | Icons | 64x64 `images/store-icon-64.png`, 128x128 `images/store-icon-128.png` |
-   | Screenshots | `shot-1` … `shot-5` |
-   | License | MIT |
-   | Source code URL | `https://github.com/MarsselAL/ad-shield` |
-   | Homepage | `https://marsselal.github.io/ad-shield/` |
-   | Privacy policy | `https://marsselal.github.io/ad-shield/store/privacy-policy.html` |
-   | Support | your public support e-mail, or the issues URL |
+1. Upload the store zip (new version of the item, or **Upload extension**).
+2. Same texts and images; name `AdBrake – Ad Blocker`; icons 64 and 128; licence MIT; source
+   `https://github.com/MarsselAL/ad-shield`.
 3. Notes for the moderator (paste):
    ```
-   Ad blocker built on declarativeNetRequest. No account needed: install, open any news site, click the icon to see counts. Settings: right-click the icon > Options.
-   The "Remove tracking parameters" option removes known tracking parameters only (utm_*, fbclid, gclid...), and opens Google AMP / AMP-cache links at the publisher's own address. It adds, replaces or redirects no referral or affiliate parameters.
+   Ad blocker built on declarativeNetRequest. No account needed: install, open any news site, click the icon to see counts.
+   No remote code and no tracking. Filter lists and a signed rules file are downloaded as data and can only adjust features already in the extension.
+   The "Remove tracking parameters" option removes known tracking parameters only and opens AMP links at the publisher's own address. It adds, replaces or redirects no referral or affiliate parameters.
    Turn off Opera's built-in ad blocker when comparing.
    ```
-4. **Submit for moderation**. Opera reviews by hand; it can take weeks.
+4. **Submit for moderation**.
 
-## After the stores approve
-
-1. Put the store links in `README.md` (the "Install" section has placeholders).
-2. Chrome: switch Unlisted → Public when you are happy.
-3. Watch reviews and GitHub issues for a few days (`release.md` step 8).
+## After approval
+1. Store links into `README.md` ("Install").
+2. Watch reviews and GitHub issues for a few days (`release.md` step 8).

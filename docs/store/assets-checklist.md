@@ -3,7 +3,7 @@
 Sizes per [Chrome: supplying images](https://developer.chrome.com/docs/webstore/images). Check the dashboard on the day: it
 shows what it marks as required.
 
-## Files ready (docs/store/images/, made 21 Nov 2026)
+## Files ready (docs/store/images/, made 8 Dec 2026 for 2.0.7)
 
 **Icon (AdBrake 2.0.3):** done. The new AdBrake icon (light app tile, red shield, black/red "A")
 is in `icons/source/adbrake-icon-master.png` (full size, transparent corners; not shipped in the
@@ -12,14 +12,14 @@ zip). `python3 -I tools/make_icons.py` rebuilds every icon from it: `icons/icon1
 `src/icon128.png` are the whole tile; `store-icon-64/128/300.png` are the tile with Chrome's 1/8
 padding per side.
 
-**To do (AdBrake 2.0.3 rebrand):** the screenshots and promo tiles below may still show the old
-name, icon and colours. Re-run `python3 -I tools/store_shots.py` (needs Chrome and a network page
-load) before submitting 2.0.3.
+Screenshots and tiles show the 2.0.7 popup (with **Report**) and the settings page (with **Scam shield**). Run the tool
+from a copy of the repository so Chrome's `_metadata/` folder does not land in your checkout.
 
-All screenshots are compositions of **real captures** of the extension at 2.0.0 (popup and settings
+All screenshots are compositions of **real captures** of the extension at 2.0.7 (popup and settings
 page), taken by `python3 -I tools/store_shots.py` in headless Chrome with the unpacked extension.
 The popup numbers are what it really counted on a news front page (edition.cnn.com) that run.
-In the store variant of the settings page the rows that name YouTube/Twitch and the USDC/BTC
+In the popup captures the page's host reads news.example.com, the tip button reads "Support AdBrake" and the
+tagline reads "A cleaner and safer web." (no speed claim; `SUBMIT-NOW.md`, TODO-confirm). In the store variant of the settings page the rows that name YouTube/Twitch and the USDC/BTC
 addresses are hidden (`review-risks.md` risk 6), and "My filters" holds three example rules saved
 through the page's own Save button. No other edits. Re-run the tool to refresh them;
 `docs/store/images/src/make_pages.py` holds the headlines and layout, `raw/` the captures.
@@ -50,4 +50,4 @@ white and dark: clean edges, the "A" readable down to 16 px.
 ## Other
 - Zip: `python3 -I tools/package.py` (excludes `_metadata`, tests, docs). Chrome rejects a zip
   with an `_metadata` folder, and `tools/package.py` already skips it; verify with `unzip -l`.
-- Manifest `description` is 117 characters (limit 132); keep it that way.
+- Manifest `description`: at most 132 characters; use the Summary line of `listing.md`.

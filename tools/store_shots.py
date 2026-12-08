@@ -103,6 +103,8 @@ def capture(out_raw, site):
             cdp.evaluate(sid, """(() => {
                 document.getElementById('site-host').textContent = 'news.example.com';
                 document.querySelector('#support-link span').textContent = 'Support AdBrake \u2197';
+                // No speed claim in store images (docs/store/SUBMIT-NOW.md, TODO-confirm).
+                document.querySelector('.tagline').textContent = 'A cleaner and safer web.';
             })()""")
             time.sleep(0.8)
             box = cdp.evaluate(sid, "(() => { const r = document.body.getBoundingClientRect();"
@@ -139,7 +141,7 @@ def capture(out_raw, site):
               e.textContent = e.textContent.replace(/ \\(taken from EasyPrivacy\\)/, '');
             });
             document.querySelectorAll('.muted').forEach(e => {
-              e.textContent = e.textContent.replace(/ \\((EasyList|EasyPrivacy|EasyList Cookie List|DuckDuckGo autoconsent)\\)/g, '');
+              e.textContent = e.textContent.replace(/ \\((EasyList|EasyPrivacy|EasyList Cookie List|DuckDuckGo autoconsent|Phishing\\.Database and MetaMask eth-phishing-detect)\\)/g, '');
             });
             const brand = /YouTube|Twitch|Apple|Google|DuckDuckGo|Revolut/;
             document.querySelectorAll('.opt, .nav-row, .caption, main > section').forEach(e => {

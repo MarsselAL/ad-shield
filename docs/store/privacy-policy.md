@@ -1,24 +1,38 @@
 # AdBrake — Privacy Policy
 
-_Last updated: 6 December 2026. Applies to AdBrake version 2.0.0 and later._
+_Last updated: 8 December 2026. Applies to AdBrake version 2.0.7; the parts about phishing warnings and the signed rules
+file do not apply to earlier versions._
 
 **Short version: AdBrake does not collect, store on any server, sell or share any personal
-data. It has no developer-operated server.**
+data. There is no developer server that receives anything from it.**
 
 ## What AdBrake does not do
 - No analytics, telemetry, crash reporting, advertising IDs or accounts.
 - No data about the pages you visit, your searches, your browsing history, cookies or content is
   sent to the developer or any third party. The only way anything reaches the developer is a
   problem report that you write and submit yourself (see "Report a problem" below).
-- No remote configuration: the extension's behaviour and its code come only from the installed
-  package. No code is downloaded or executed from the network.
+- No remote code: all program code is in the installed package. Filter lists and a signed rules
+  file are downloaded as data and can only adjust features already in the extension.
 
 ## What is stored on your device
 Using `chrome.storage` (local to your browser profile), AdBrake keeps: your settings, the list
 of sites where blocking is off, your own element-hiding filters ("My filters"), simple counters
-(how many ads/trackers were blocked), and the downloaded filter lists with their version
-information. This data never leaves your browser through AdBrake. Removing the extension
+(how many ads/trackers were blocked), the downloaded filter lists with their version
+information, the current signed rules file, and the phishing-listed sites you chose to
+"Continue anyway" to (you can clear these in Settings). This data never leaves your browser through AdBrake. Removing the extension
 deletes it.
+
+## Phishing warnings (checked on your device)
+While the Scam shield is on (the default), AdBrake reads the address of each web page you open
+and compares its host name with a list built into the extension, made from Phishing.Database and
+MetaMask's eth-phishing-detect. The list is updated with new AdBrake releases. **Nothing is sent
+anywhere** for this check, and the addresses are not logged. If a site is listed, AdBrake shows its
+own warning page instead. That page's address contains the address you were opening, so it can
+appear in your browser's own history. A listed page may begin to load for a moment before the
+warning replaces it. You can turn the warnings off in Settings.
+
+AdBrake can also warn about some other common scam tricks that web pages use. These checks also run
+on your device and send nothing.
 
 ## Network requests the extension makes itself
 1. **Weekly filter-list update** (on by default; switch it off in Settings, or press "Update now"
@@ -29,7 +43,15 @@ deletes it.
    that host these files can see your IP address and the time of the request. Their operators
    have their own policies. The files are treated purely as data and converted in your browser
    into blocking rules.
-2. **On Twitch pages only, when a stream contains an ad:** the extension, from the Twitch page,
+2. **Signed rules file** (same setting as the filter lists: off when automatic updates are off).
+   About every six hours AdBrake downloads two small files from the project's GitHub Pages site
+   (`https://marsselal.github.io/ad-shield/`): the rules file and a withdrawal list that can cancel
+   it. Plain HTTPS GET, cookies omitted, nothing about you or your browser added by AdBrake; like
+   any web request, GitHub can see your IP address and the time, under GitHub's privacy policy.
+   The files are data, not code. AdBrake uses them only if their digital signature matches a key
+   built into the extension and they have not expired. They can only adjust features already in
+   the extension (today: add blocking rules for requests to YouTube and Twitch servers).
+3. **On Twitch pages only, when a stream contains an ad:** the extension, from the Twitch page,
    asks Twitch's own servers (`gql.twitch.tv`, `usher.ttvnw.net`) for the same stream as another
    player type. These are the same kind of requests Twitch's own player makes, they go only to
    Twitch, and are subject to Twitch's privacy policy.
@@ -57,15 +79,17 @@ is collected, stored or sent unless you press it, and even then AdBrake sends no
 
 ## What the permissions are used for
 AdBrake asks for access to all websites so its blocking and hiding rules can apply on every
-site. It uses that access to block or modify requests and to hide page elements; it does not
-read, copy or transmit page content. See the extension's description for a permission-by-permission
+site. It uses that access to block or modify requests, to hide page elements and to check each
+page's address against the phishing list on your device; it does not copy or transmit page content
+or the addresses you visit. See the extension's description for a permission-by-permission
 explanation.
 
 ## How to check this yourself
 - **Watch the network:** open `chrome://extensions`, turn on Developer mode, click AdBrake's
   "service worker" link under "Inspect views" and open the Network tab. Every request the
-  extension's background makes is listed there: only its own files, plus the three filter-list
-  addresses above when an update runs (Settings > "Update now" starts one).
+  extension's background makes is listed there: only its own files, the three filter-list
+  addresses above when an update runs (Settings > "Update now" starts one), and the two signed
+  rules files on `marsselal.github.io`.
 - **Read the source:** the README section "Check it yourself" lists the one command that finds
   every place in the code that can make a request, and what each one does:
   https://github.com/MarsselAL/ad-shield#check-it-yourself
@@ -101,8 +125,9 @@ Source code (MIT): https://github.com/MarsselAL/ad-shield — you can verify the
 - Contact: GitHub issues, or the developer e-mail the store dashboards publish (set it in each
   dashboard's account settings; no address is written in this repo).
 - Regenerate the `.html` after editing this file: `python3 -I tools/privacy_html.py`.
-- Statements verified against the code on 21 Nov 2026: only `src/background/updater.js` calls
-  `fetch()` on an external URL (the three list URLs in `src/shared/lists.js`, https only,
+- Statements verified against the code on 8 Dec 2026 (branch of the 2.0.7 test build): the only
+  external addresses the background requests are the three list URLs in `src/shared/lists.js` and
+  the two `config.hotfix` URLs, both through `download()` in `src/background/updater.js` (https only,
   `credentials: 'omit'`); the Twitch requests are made by `src/page/page.js` / `src/worker/` with
   the page's own fetch; no `sendBeacon`, `WebSocket`, `EventSource`; no `eval` / `new Function`
   in `src/` or `vendor/autoconsent/`; the other `fetch()` calls read files inside the package via

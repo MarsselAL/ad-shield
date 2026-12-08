@@ -66,6 +66,8 @@ unchanged; read the notice and fix the cause (`review-risks.md`).
 - The three filter lists (EasyList, EasyPrivacy, EasyList Cookie List) are downloaded by the
   extension weekly and converted to dynamic rules in the browser. This is data, not code, and
   needs no release.
+- The signed rules file on GitHub Pages (`docs/HOTFIX.md`, "Publishing a hotfix"): data only,
+  today block rules for YouTube / Twitch requests. Anything else still needs a release.
 
 ## What needs a new store release
 - Anything in the package: static rulesets in `rules/`, cosmetic data, scriptlets, Twitch and

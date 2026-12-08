@@ -28,7 +28,7 @@ differences, not proof that it works better.
 | API permissions | `storage`, `scripting`, `declarativeNetRequest`, `declarativeNetRequestFeedback`, `alarms`, `unlimitedStorage` | `activeTab`, `alarms`, `declarativeNetRequest`, `offscreen`, `scripting`, `storage`, `unlimitedStorage`, `userScripts` | `tabs`, `webRequest`, `webNavigation`, `storage`, `unlimitedStorage`, `contextMenus`, `cookies`, `declarativeNetRequest`, `declarativeNetRequestFeedback`, `scripting`, `userScripts` (+ optional `privacy`) | `alarms`, `contextMenus`, `cookies`, `declarativeNetRequest`, `declarativeNetRequestFeedback`, `webNavigation`, `storage`, `scripting`, `userScripts`, `tabs`, `activeTab`, `webRequest`, `offscreen` (+ optional `browsingData`) |
 | Host access | `<all_urls>` | `<all_urls>` | `<all_urls>` | `http://*/*`, `https://*/*`, `ws://*/*`, `wss://*/*` |
 | Usage telemetry in source | none | none found in the FAQ or file list (not audited line by line) | yes (`TelemetryApi.ts`); setting `AllowAnonymizedUsageData` defaults to `false` | yes (`src/background/telemetry/`, sent to `d.ghostery.com` when the `terms` and `feedback` options are on; both default to on for Chromium in `src/store/options.js`) |
-| Remote configuration in source | none | none found | not checked | yes: `src/background/config.js` fetches `configs/v1.json` from Ghostery's CDN |
+| Remote configuration in source | signed data file only (2.0.7, `HOTFIX.md`) | none found | not checked | yes: `src/background/config.js` fetches `configs/v1.json` from Ghostery's CDN |
 | Built-in filter list updates | weekly download of EasyList, EasyPrivacy, EasyList Cookie List (can be switched off); otherwise with releases | with extension releases (uBOL FAQ, last edited 2026-08-24); the source also has user-imported lists | not checked | not checked |
 | Element picker / custom filters | yes / yes (element hiding only, `site##selector`) | yes / yes (`picker-ui`, `zapper-ui`, `filter-editor` in the source) | yes / yes (assistant, user rules editor) | yes / yes (`element-picker.js`, `custom-filters/`) |
 | Log of what was blocked | counts only (popup) | yes (`matched-rules.html`) | yes (filtering log) | yes (`logger.js`) |
@@ -71,7 +71,7 @@ go wrong.
 
 Design choices you can check in the source, not measured advantages.
 
-- **No telemetry, no remote configuration, no remote code**, and a short permission list (no
+- **No telemetry, no tracking, no remote code** (only filter lists and a signed data file are downloaded), and a short permission list (no
   `tabs`, `webRequest`, `webNavigation`, `cookies` or `userScripts`). Ghostery's source has both
   telemetry (on by default for Chromium) and a remote config file; AdGuard's has telemetry (off by
   default).

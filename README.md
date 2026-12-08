@@ -3,13 +3,13 @@
 <h1 align="center">AdBrake</h1>
 
 <p align="center"><strong>A free, open-source ad, tracker and cookie-banner blocker for Chrome, Edge, Opera and Brave.</strong><br>
-No telemetry. No accounts. No remote code.</p>
+No telemetry. No tracking. No accounts. No remote code.</p>
 
 <p align="center">
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-2f7d5b">
   <img alt="Chrome 120+" src="https://img.shields.io/badge/Chrome-120%2B-2f7d5b">
   <img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-2f7d5b">
-  <img alt="Version 2.0.5" src="https://img.shields.io/badge/version-2.0.5-2f7d5b">
+  <img alt="Version 2.0.7" src="https://img.shields.io/badge/version-2.0.7-2f7d5b">
 </p>
 
 <p align="center">
@@ -34,8 +34,9 @@ No telemetry. No accounts. No remote code.</p>
   part can stop working until an update, and some ads cannot be removed.
 - **Hide any element** with a point-and-click picker; your own rules are editable in Settings.
 - **One switch per site** for pages that break.
-- **Private by design**: settings stay in your browser; the only downloads are the three public
-  filter lists, once a week ([privacy policy](https://marsselal.github.io/ad-shield/store/privacy-policy.html)).
+- **Scam warnings**: a warning page instead of a known phishing site, checked on your device.
+- **Private by design**: settings stay in your browser; the only downloads are public filter
+  lists and a signed rules file ([privacy policy](https://marsselal.github.io/ad-shield/store/privacy-policy.html)).
 
 AdBrake is not a perfect blocker: Chrome's rule system cannot express everything that
 uBlock Origin can, so some ads get through. Do not run two ad blockers at once.
@@ -56,7 +57,7 @@ uBlock Origin can, so some ads get through. Do not run two ad blockers at once.
 A Manifest V3 browser extension (Chrome 120+, also Edge, Opera and Brave) that blocks ads,
 trackers, tracking cookies and cookie banners on all sites, and video ads on Twitch live
 streams. Plain JavaScript, no runtime dependencies, no proxies, no telemetry, no remote
-configuration.
+code.
 
 ## What it does
 
@@ -126,13 +127,9 @@ We only claim what we have measured, and we say when and how. Details and dated 
   picker on a local page.
 - **On YouTube and Twitch:** separate scripts that watch real videos and report what was served
   and what was blocked. These sites change often; a pass on one day does not prove the next.
-- **YouTube start time: measured once, signed out.** In headless, signed-out Chrome (2 videos,
-  20 runs each, December 2026) the video itself started playing after 1.3 s (median) with AdBrake
-  and 16.7 s without, because the pre-roll ad was skipped. The player itself is not measurably
-  faster: the first picture (ad or video) appeared after 1.30 s with AdBrake and 1.37 s without.
-  Signed-in viewing is not measured yet. Details and caveats:
-  [docs/benchmarks/2026-12-startup.md](docs/benchmarks/2026-12-startup.md).
-- **Page load and memory: not measured, so not claimed.** AdBrake makes no other speed claim.
+- **No speed claim.** Signed in (December 2026), videos did not start faster with AdBrake. Signed
+  out, the difference came from pre-roll ads not playing. Page load and memory are not measured.
+  Details: [docs/benchmarks/](docs/benchmarks/README.md).
 - **Builds:** reproducible. Anyone can rebuild the store zip from this source and compare it
   ([docs/REPRODUCIBLE.md](docs/REPRODUCIBLE.md)).
 - **Compared with other blockers:** [docs/COMPARISON.md](docs/COMPARISON.md), including where
@@ -270,14 +267,14 @@ Every permission in `manifest.json`, why AdBrake needs it, and what it does **no
 | `scripting` | Registers and injects AdBrake's own packaged files: element-hiding CSS, a site's hiding CSS and your "My filters", the element picker (only when you click "Hide element"), the YouTube page scripts, the video-player check of "Report a problem" (only when you open it on a YouTube or Twitch tab), autoconsent (only if auto-reject is on) and autoconsent's packaged helper functions. | Never injects code from the network: every script it runs is in the package (see Privacy). The few results it reads back (the element you picked, autoconsent's yes/no checks for a consent pop-up) stay in the extension. |
 | `storage` | Settings, allowlist, "My filters", counters and the downloaded filter lists, in `chrome.storage.local` / `session` on your computer. | Not synced (no `storage.sync`), never sent anywhere. Removing AdBrake deletes it. |
 | `unlimitedStorage` | The weekly-updated filter rules and site hiding data are several megabytes, more than the default storage quota. | Nothing else is stored; no files outside the browser profile. |
-| `alarms` | Two alarms only, both in `src/background/updater.js`: the weekly filter-list update and a one-off check shortly after start. | No alarm exists while "Update filter lists automatically" is off. Nothing else is scheduled or delayed. |
-| Host access `<all_urls>` | Blocking and cookie stripping must work on every site; header rules (`modifyHeaders`), the hiding CSS, cookie-banner handling and the YouTube / Twitch page scripts all need host access. | Does not read, copy or send the pages you visit, and keeps no browsing history. |
+| `alarms` | The weekly filter-list update and a one-off check after start, the signed rules file check (every 6 hours) and its expiry, and the end of a one-hour site pause. | No update downloads while "Update filter lists automatically" is off. |
+| Host access `<all_urls>` | Blocking and cookie stripping must work on every site; header rules (`modifyHeaders`), the hiding CSS, cookie-banner handling and the YouTube / Twitch page scripts all need host access. | The phishing warning checks each page's address on your device. Nothing about the pages you visit is sent, and no browsing history is kept. |
 | `web_accessible_resources` (not a permission) | Seven small stand-in scripts in `src/surrogates/` that replace blocked ad / analytics scripts so pages do not break. | They send nothing. A site could load them to detect that AdBrake is installed. |
 
 Not requested: `tabs`, `webRequest`, `webNavigation`, `cookies`, `history`, `proxy`,
 `activeTab`, `userScripts`, `management`, `downloads`, `nativeMessaging`, `identity`.
-(`chrome.tabs.query`, `sendMessage`, `reload` and `create` work without the `tabs` permission;
-without it AdBrake cannot read tab addresses or titles through that API.)
+(`chrome.tabs` calls and events work without the `tabs` permission; tab addresses are visible to
+AdBrake through its host access, and are used on your device only.)
 
 ### Why `getMatchedRules` for the counts
 
@@ -299,12 +296,13 @@ requests itself); on Twitch tabs the Twitch count replaces it once a video ad wa
   decided by the installed package and your settings. The one exception is data: a small signed
   hotfix file (Ed25519, checked against a key in the package) can adjust YouTube / Twitch
   parameters of features already in the package, never add code (docs/HOTFIX.md).
+- **Phishing warnings are local**: the page's host name is compared with a list inside the package.
 - **No remote code**: all JavaScript is in the package. Nothing is loaded with `<script src>`
   from the network; no `eval` or `new Function` in `src/`. The weekly update downloads plain-text
   filter lists and converts them into blocking rules and CSS selectors: data, not code. (On
   Twitch, the page script wraps Twitch's own video worker script, which the page loads anyway,
   with AdBrake's packaged worker code.)
-- **No proxies, no developer server.** There is no AdBrake server to send anything to.
+- **No proxies, no developer server.** There is no AdBrake server that receives anything.
 - The only network requests the extension itself makes:
   - the weekly downloads of the three public filter lists
     (`https://easylist.to/easylist/easylist.txt`, `https://easylist.to/easylist/easyprivacy.txt`,
@@ -312,6 +310,8 @@ requests itself); on Twitch tabs the Twitch count replaces it once a video ad wa
     automatically" is on, or when you press "Update now". Cookies are omitted and nothing is
     added to them; like any request, the list hosts see your IP address and the time. Switch the
     option off to stop them (the packaged lists keep working);
+  - about every 6 hours, while automatic updates are on, the signed rules file and its withdrawal
+    list from the project's GitHub Pages site (`marsselal.github.io`), cookies omitted, nothing added;
   - on Twitch pages only, when a stream has an ad: requests to Twitch's own servers
     (`gql.twitch.tv` for a playback token, `usher.ttvnw.net` for the playlist) for the same stream
     as another player type ("backup stream"), sent from the Twitch page like the player's own.
@@ -336,12 +336,12 @@ requests itself); on Twitch tabs the Twitch count replaces it once a video ad wa
   "service worker" link (Inspect views) and open the **Network** tab (the popup and the settings
   page have their own DevTools: right-click > Inspect). Browse for a while. You should see only
   requests for the extension's own files
-  (`chrome-extension://…`), plus the three list addresses above when an update runs (Settings >
+  (`chrome-extension://…`), plus the three list addresses and the two rules files above when they are fetched (Settings >
   "Update now" triggers one). On Twitch, the page's own DevTools show the Twitch requests.
 - **Source:** to list every place that can make a request:
-  `grep -rniE "fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource" src`. The only request
-  to an outside address that AdBrake chooses is `download()` in `src/background/updater.js`,
-  which reads the three URLs in `src/shared/lists.js`. The other `fetch` calls read files inside
+  `grep -rniE "fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource" src`. The only requests
+  to outside addresses that AdBrake chooses go through `download()` in `src/background/updater.js`:
+  the three URLs in `src/shared/lists.js` and the two `hotfix` URLs in `src/config.js`. The other `fetch` calls read files inside
   the extension (`chrome.runtime.getURL`); `realFetch` in `src/page/` and `src/worker/` is the
   Twitch page's own `fetch`, used only for Twitch playlists and the backup-stream requests to
   Twitch, and the synchronous `XMLHttpRequest` in `src/page/page.js` reads Twitch's own video

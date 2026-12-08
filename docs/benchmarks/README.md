@@ -1,7 +1,7 @@
 # Benchmarks
 
-**Status (2 December 2026): one result, YouTube video start, signed out** (below). AdBrake
-makes no claim about page load, memory or anything else that has not been measured here.
+**Status (8 December 2026): YouTube video start, signed out and signed in** (below). AdBrake
+makes no speed claim.
 
 Earlier text said videos "start slightly faster". That was never measured, so it was removed
 from the README, the store listing and the launch posts.
@@ -28,6 +28,11 @@ A benchmark is being built on the branch `claude/startup-bench`. The plan:
   runs without AdBrake, 0 of 40 with it) was skipped. The player itself is not measurably faster:
   the first picture (ad or video) appeared after 1.30 s with AdBrake and 1.37 s without.
   Script: `tools/startup_bench.py`.
-- **Not measured yet:** signed-in viewing, uBlock Origin Lite as a third arm, page load, memory.
+- **YouTube video start, signed in (5 December 2026):** visible, signed-in Chrome, cold cache,
+  3 videos, 93 runs, AdBrake on vs. no blocker. YouTube showed no pre-roll in either arm. No
+  difference could be told overall (0.5 s slower with AdBrake, 95% range 2.8 s faster to 3.2 s
+  slower); two videos were the same and one was 0.57 s slower with AdBrake. Videos do **not**
+  start faster for a signed-in viewer in this test. (Raw run files are not in the repository.)
+- **Not measured yet:** uBlock Origin Lite as a third arm, page load, memory.
 
 How the rest of AdBrake is tested: [../TESTING.md](../TESTING.md).

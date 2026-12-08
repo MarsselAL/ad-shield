@@ -3,70 +3,82 @@
   "x": 40,
   "y": 32,
   "width": 680,
-  "height": 57.640625
+  "height": 59.84375
  },
  "Support AdBrake": {
   "x": 40,
-  "y": 107.640625,
+  "y": 109.84375,
   "width": 680,
   "height": 366.703125
  },
  "General": {
   "x": 40,
-  "y": 492.34375,
+  "y": 494.546875,
   "width": 680,
   "height": 196.015625
  },
  "All sites": {
   "x": 40,
-  "y": 706.359375,
+  "y": 708.5625,
   "width": 680,
-  "height": 633.203125
+  "height": 753.265625
+ },
+ "Scam shield": {
+  "x": 40,
+  "y": 1479.828125,
+  "width": 680,
+  "height": 208.140625
  },
  "More settings": {
   "x": 40,
-  "y": 1357.5625,
+  "y": 1705.96875,
   "width": 680,
-  "height": 284
+  "height": 338
  },
  "Sites where blocking is off": {
   "x": 40,
-  "y": 1659.5625,
+  "y": 2061.96875,
   "width": 680,
   "height": 339.359375
  },
  "My filters": {
   "x": 40,
-  "y": 2016.921875,
+  "y": 2419.328125,
   "width": 680,
   "height": 379.859375
  },
  "Twitch": {
   "x": 40,
-  "y": 2414.78125,
+  "y": 2817.1875,
   "width": 680,
   "height": 567.515625
  },
  "Twitch backup stream order": {
   "x": 40,
-  "y": 3000.296875,
+  "y": 3402.703125,
   "width": 680,
   "height": 339.359375
  },
+ "What was blocked on a tab": {
+  "x": 40,
+  "y": 3760.0625,
+  "width": 680,
+  "height": 275.265625
+ },
  "Statistics": {
   "x": 40,
-  "y": 3357.65625,
+  "y": 4053.328125,
   "width": 680,
   "height": 106.203125
  },
  "Filter lists": {
   "x": 40,
-  "y": 3481.859375,
+  "y": 4177.53125,
   "width": 680,
   "height": 492.578125
  },
  "_page": {
   "width": 760,
-  "height": 4022
+  "height": 4718
  }
 }

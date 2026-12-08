@@ -3,46 +3,58 @@
   "x": 40,
   "y": 32,
   "width": 680,
-  "height": 57.640625
+  "height": 59.84375
  },
  "Support AdBrake": {
   "x": 40,
-  "y": 107.640625,
+  "y": 109.84375,
   "width": 680,
   "height": 366.703125
  },
  "General": {
   "x": 40,
-  "y": 492.34375,
+  "y": 494.546875,
   "width": 680,
   "height": 196.015625
  },
  "All sites": {
   "x": 40,
-  "y": 706.359375,
+  "y": 708.5625,
   "width": 680,
   "height": 531.265625
  },
+ "Scam shield": {
+  "x": 40,
+  "y": 1257.828125,
+  "width": 680,
+  "height": 190.015625
+ },
  "More settings": {
   "x": 40,
-  "y": 1255.625,
+  "y": 1465.84375,
   "width": 680,
-  "height": 230
+  "height": 284
  },
  "Sites where blocking is off": {
   "x": 40,
-  "y": 1503.625,
+  "y": 1767.84375,
   "width": 680,
   "height": 319.109375
  },
  "My filters": {
   "x": 40,
-  "y": 1840.734375,
+  "y": 2104.953125,
   "width": 680,
   "height": 379.859375
  },
+ "What was blocked on a tab": {
+  "x": 40,
+  "y": 2502.8125,
+  "width": 680,
+  "height": 275.265625
+ },
  "_page": {
   "width": 760,
-  "height": 4022
+  "height": 4718
  }
 }

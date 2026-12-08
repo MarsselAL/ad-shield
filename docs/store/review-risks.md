@@ -116,3 +116,10 @@ DuckDuckGo". A list of brand names reads as keyword stuffing even inside a discl
 Rule from now on: the store description names no third-party brands; credits and licences
 live in NOTICE.md in the repo. The manifest summary still says "Twitch video-ad support"
 (one functional mention, not flagged); drop it in the next package if a reviewer objects.
+
+## 2.0.7 additions (8 December 2026)
+- **Downloaded rules file.** Review answer: "No remote code and no tracking. Filter lists and a signed rules file are
+  downloaded as data and can only adjust features already in the extension." If a reviewer objects, ship the build
+  with the `.invalid` hotfix URLs (channel off) and remove the hotfix wording.
+- **Reading tab addresses** for the phishing warning: on-device only, no new permission; say so as in `permissions.md`.
+- **Single purpose** now includes scam warnings: describe them as blocking unwanted (harmful) pages, nothing wider.
