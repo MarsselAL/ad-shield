@@ -22,7 +22,7 @@ No telemetry. No tracking. No accounts. No remote code.</p>
   <a href="https://marsselal.github.io/ad-shield/store/privacy-policy.html">Privacy policy</a>
 </p>
 
-![AdBrake popup on a news page: 10 ads, 3 trackers and 1 cookie banner blocked](docs/store/images/shot-1-popup.png)
+![A demo article page without and with AdBrake: 9 ads and 5 trackers blocked](docs/store/images/shot-1-ads.png)
 
 ### Highlights
 
@@ -43,12 +43,12 @@ uBlock Origin can, so some ads get through. Do not run two ad blockers at once.
 
 <table>
   <tr>
-    <td><img src="docs/store/images/shot-2-settings.png" alt="Settings: every feature is a switch"></td>
-    <td><img src="docs/store/images/shot-3-filters.png" alt="Hide any element, per site"></td>
+    <td><img src="docs/store/images/shot-2-video.png" alt="A demo video page without and with AdBrake: ad overlay and banners removed"></td>
+    <td><img src="docs/store/images/shot-3-cookies.png" alt="A cookie pop-up rejected automatically (opt-in switch)"></td>
   </tr>
   <tr>
-    <td><img src="docs/store/images/shot-4-privacy.png" alt="No telemetry, open source, filter lists"></td>
-    <td><img src="docs/store/images/shot-5-support.png" alt="Free for everyone; optional tip"></td>
+    <td><img src="docs/store/images/shot-4-scam.png" alt="AdBrake's warning page instead of a known phishing site"></td>
+    <td><img src="docs/store/images/shot-5-popup.png" alt="The popup with the Report button, over the settings page"></td>
   </tr>
 </table>
 
