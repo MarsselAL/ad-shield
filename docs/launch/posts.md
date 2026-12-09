@@ -65,8 +65,8 @@ Paste-ready, if submitting by hand:
 - Categories: Ad Blocker, Privacy, Browser Extension (pick the closest offered)
 - Competitors: uBlock Origin, uBlock Origin Lite, AdGuard, Adblock Plus
 - Icon: https://raw.githubusercontent.com/MarsselAL/ad-shield/main/docs/store/images/store-icon-300.png
-- Screenshots: https://raw.githubusercontent.com/MarsselAL/ad-shield/main/docs/store/images/shot-1-popup.png
-  and https://raw.githubusercontent.com/MarsselAL/ad-shield/main/docs/store/images/shot-4-privacy.png
+- Screenshots: https://raw.githubusercontent.com/MarsselAL/ad-shield/main/docs/store/images/shot-1-ads.png
+  and https://raw.githubusercontent.com/MarsselAL/ad-shield/main/docs/store/images/shot-4-scam.png
 
 Slant: same name, descriptions and tags as AlternativeTo. Alternatives: uBlock Origin, AdGuard, AdBlock Plus.
 

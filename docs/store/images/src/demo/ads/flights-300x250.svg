@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="250" viewBox="0 0 300 250">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c4dff"/><stop offset="1" stop-color="#e040fb"/></linearGradient></defs>
+<rect width="300" height="250" fill="url(#g)"/>
+<text x="150" y="24" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#fff">SPONSORED</text>
+<path d="M80 92 l120 -30 l10 10 l-60 28 l20 40 l-12 6 l-34 -34 l-36 14 l-12 -8z" fill="#fff"/>
+<text x="150" y="160" text-anchor="middle" font-family="Impact, Arial Black, sans-serif" font-size="40" fill="#ffea00">FLIGHTS -90%</text>
+<text x="150" y="186" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="15" fill="#fff">Only 3 seats left at this price!</text>
+<rect x="60" y="200" width="180" height="38" rx="19" fill="#ffea00"/><text x="150" y="225" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="16" fill="#4a148c">BOOK NOW</text>
+</svg>

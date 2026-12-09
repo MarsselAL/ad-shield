@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sunrise over the hills - Example Video</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/demo.css">
+<style>
+  body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; background: #f4f5f7; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 32px; background: #fff; border-bottom: 1px solid #e3e5e8; }
+  .logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #12b3a8, #0b7d9c); position: relative; }
+  .logo::after { content: ""; position: absolute; left: 11px; top: 8px; border-left: 11px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+  .site { font-weight: 800; font-size: 19px; color: #0b5d75; }
+  .search { margin-left: 30px; flex: 1; max-width: 420px; height: 32px; border-radius: 8px; background: #eef0f3; color: #8a9099; font-size: 13px; line-height: 32px; padding-left: 14px; }
+  #ad-leaderboard { width: 728px; margin: 12px auto 0; }
+  .grid { display: grid; grid-template-columns: 1fr 300px; gap: 24px; padding: 14px 32px 40px; }
+  .player { position: relative; border-radius: 10px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
+  .player video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .controls { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; background: linear-gradient(transparent, rgba(0,0,0,.65)); display: flex; align-items: center; gap: 14px; padding: 0 16px; color: #fff; font-size: 13px; }
+  .play { width: 0; height: 0; border-left: 14px solid #fff; border-top: 9px solid transparent; border-bottom: 9px solid transparent; }
+  .bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.35); position: relative; }
+  .bar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 34%; border-radius: 2px; background: #12b3a8; }
+  .ad-overlay { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); width: 468px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  .ad-overlay .x { position: absolute; right: -9px; top: -9px; width: 20px; height: 20px; border-radius: 50%; background: #333; color: #fff; font: 13px/20px Arial, sans-serif; text-align: center; }
+  h1 { font-size: 22px; margin: 14px 0 6px; }
+  .meta { font-size: 13px; color: #6b7280; }
+  .desc { margin-top: 12px; font-size: 14px; line-height: 1.5; color: #374151; background: #fff; border-radius: 10px; padding: 12px 14px; }
+  #ad-300x250 { width: 300px; margin-bottom: 14px; }
+  .next h3 { font-size: 14px; margin: 4px 0 10px; }
+  .item { display: flex; gap: 10px; margin-bottom: 10px; }
+  .thumb { flex: 0 0 120px; height: 68px; border-radius: 6px; }
+  .t1 { background: linear-gradient(160deg, #0b7d9c, #9be7d8); }
+  .t2 { background: linear-gradient(160deg, #3d2a68, #f08a5d); }
+  .t3 { background: linear-gradient(160deg, #1f5130, #b9e769); }
+  .t4 { background: linear-gradient(160deg, #6b1d2f, #ffc58a); }
+  .item b { display: block; font-size: 13px; line-height: 1.3; color: #111827; }
+  .item span { font-size: 12px; color: #6b7280; }
+</style>
+<script async src="https://imasdk.googleapis.com/js/sdkloader/ima3.js"></script>
+<script async src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"></script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-DEMO"></script>
+<script async src="https://www.google-analytics.com/analytics.js"></script>
+<script async src="https://sb.scorecardresearch.com/beacon.js"></script>
+</head>
+<body>
+<header><div class="logo"></div><div class="site">Example Video</div><div class="search">Search videos</div></header>
+<div id="ad-leaderboard" class="ad-box"><div class="label">Advertisement</div><img src="https://tpc.googlesyndication.com/simgad/cruise-728x90.svg" width="728" height="90" alt=""></div>
+<div class="grid">
+  <main>
+    <div class="player">
+      <video poster="/poster.svg" muted playsinline></video>
+      <div class="ad-overlay"><img src="https://s0.2mdn.net/creative/overlay-468x60.svg" width="468" height="60" alt=""><span class="x">&times;</span></div>
+      <div class="controls"><span class="play"></span><span>1:42 / 5:00</span><span class="bar"></span><span>HD</span></div>
+    </div>
+    <h1>Sunrise over the hills: a five-minute timelapse</h1>
+    <div class="meta">Example Video &middot; 12,480 views &middot; 2 days ago</div>
+    <div class="desc">Filmed from a ridge before dawn, one frame every four seconds. No music, just the wind.</div>
+  </main>
+  <aside>
+    <div id="ad-300x250"><div class="label">Advertisement</div><img src="https://acdn.adnxs.com/creative/diet-300x250.svg" width="300" height="250" alt=""></div>
+    <div class="next"><h3>Up next</h3>
+      <div class="item"><div class="thumb t1"></div><div><b>Tide pools at low water</b><span>3:12</span></div></div>
+      <div class="item"><div class="thumb t2"></div><div><b>City lights, one long night</b><span>8:40</span></div></div>
+      <div class="item"><div class="thumb t3"></div><div><b>Spring meadow in macro</b><span>4:05</span></div></div>
+      <div class="item"><div class="thumb t4"></div><div><b>Desert road at dusk</b><span>6:21</span></div></div>
+    </div>
+  </aside>
+</div>
+</body></html>
