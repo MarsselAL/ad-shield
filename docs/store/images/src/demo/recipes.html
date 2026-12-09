@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Weeknight tomato soup - Example Recipes</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/demo.css">
+<style>
+  body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; background: #fffaf3; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 36px; border-bottom: 1px solid #f0e2cf; background: #fff; }
+  .site { font-family: Georgia, serif; font-size: 26px; font-weight: 700; color: #a2401c; }
+  .choice { font-size: 12px; color: #7a6a58; background: #f7efe4; border-radius: 999px; padding: 6px 12px; }
+  .choice b { color: #3c2f22; }
+  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; padding: 26px 36px; }
+  .dish { height: 340px; border-radius: 14px; background: radial-gradient(circle at 50% 52%, #c9431f 0 31%, #f3ede4 31.5% 38%, #e6dccf 38.5% 40%, rgba(0,0,0,0) 40.5%), linear-gradient(135deg, #7a9e5c, #4f7a3a); position: relative; }
+  .dish::after { content: ""; position: absolute; left: 44%; top: 40%; width: 14px; height: 14px; border-radius: 50%; background: #fff3; box-shadow: 30px 18px 0 -2px #ffffff40, -12px 30px 0 -4px #2e6b2e, 22px -6px 0 -4px #2e6b2e; }
+  h1 { font-family: Georgia, serif; font-size: 34px; line-height: 1.15; color: #3c2f22; }
+  .meta { margin: 10px 0 16px; font-size: 13px; color: #7a6a58; }
+  h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #a2401c; margin: 14px 0 6px; }
+  ul, ol { padding-left: 18px; font-size: 15px; line-height: 1.6; color: #3c2f22; }
+  dialog.cookie-consent { position: fixed; left: 50%; bottom: 22px; top: auto; transform: translateX(-50%); width: 720px; margin: 0; border: 0; border-radius: 14px; padding: 22px 24px; background: #fff; color: #1d1d1f; box-shadow: 0 18px 60px rgba(0,0,0,.28); font-family: -apple-system, Arial, sans-serif; }
+  dialog.cookie-consent h2 { font-size: 18px; margin-bottom: 8px; }
+  dialog.cookie-consent p { font-size: 14px; line-height: 1.5; color: #48484a; }
+  .btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+  .btns button { font: 600 14px -apple-system, Arial, sans-serif; border-radius: 8px; padding: 10px 18px; border: 1px solid #c7c7cc; background: #fff; color: #1d1d1f; }
+  .btns button[value=yes] { background: #1f6f43; border-color: #1f6f43; color: #fff; padding: 10px 26px; }
+  .btns .more { margin-right: auto; border: 0; color: #1f6f43; text-decoration: underline; padding-left: 0; }
+  .shade { position: fixed; inset: 0; background: rgba(0,0,0,.35); }
+  .shade[hidden] { display: none; }
+</style>
+<script async src="https://www.google-analytics.com/analytics.js"></script>
+</head>
+<body>
+<header><div class="site">Example Recipes</div><div class="choice">Cookie choice: <b id="choice">not made yet</b></div></header>
+<div class="wrap">
+  <div class="dish"></div>
+  <div>
+    <h1>Weeknight tomato soup in 25 minutes</h1>
+    <div class="meta">Serves 4 &middot; Vegetarian &middot; 25 min</div>
+    <h3>Ingredients</h3>
+    <ul><li>2 tins of chopped tomatoes</li><li>1 onion and 2 cloves of garlic</li><li>500 ml vegetable stock</li><li>A handful of basil, olive oil, salt</li></ul>
+    <h3>Method</h3>
+    <ol><li>Soften the onion and garlic in the oil.</li><li>Add tomatoes and stock; simmer 15 minutes.</li><li>Blend, season, tear in the basil.</li></ol>
+  </div>
+</div>
+<div class="shade" id="shade"></div>
+<!-- A generic consent dialog. Its markup uses the class names that one of the shipped autoconsent
+     rules recognises (vendor/autoconsent/compact-rules.json); the rule clicks button[value=no]. -->
+<dialog class="cookie-consent" open>
+  <form class="cookie-consent__form" method="dialog">
+    <h2>We value your privacy</h2>
+    <p>We and our 312 partners use cookies to personalise ads, measure audiences and improve this site. You can accept all cookies, reject them, or choose which ones to allow.</p>
+    <div class="btns"><button class="more" type="button">Settings</button><button value="no">Reject all</button><button value="yes">Accept all</button></div>
+  </form>
+</dialog>
+<script>
+  (function () {
+    var d = document.querySelector('dialog.cookie-consent');
+    d.addEventListener('close', function () {
+      document.getElementById('shade').hidden = true;
+      document.getElementById('choice').textContent = d.returnValue === 'no' ? 'rejected' : d.returnValue === 'yes' ? 'accepted' : 'closed';
+    });
+  })();
+</script>
+</body></html>

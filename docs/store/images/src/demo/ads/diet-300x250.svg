@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="250" viewBox="0 0 300 250">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00e676"/><stop offset="1" stop-color="#00a152"/></linearGradient></defs>
+<rect width="300" height="250" fill="url(#g)"/>
+<text x="150" y="26" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#063">SPONSORED</text>
+<text x="150" y="74" text-anchor="middle" font-family="Impact, Arial Black, sans-serif" font-size="44" fill="#fff" stroke="#063" stroke-width="1.5">LOSE 10 KG</text>
+<text x="150" y="112" text-anchor="middle" font-family="Impact, Arial Black, sans-serif" font-size="30" fill="#ffeb3b">IN 7 DAYS!</text>
+<text x="150" y="146" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="16" fill="#063">One weird trick. No gym. No diet.</text>
+<rect x="45" y="170" width="210" height="50" rx="8" fill="#ff1744"/><text x="150" y="203" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="20" fill="#fff">SEE HOW ▶</text>
+</svg>

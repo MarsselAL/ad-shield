@@ -1,0 +1,7 @@
+/* Demo pages for the store screenshots (tools/store_shots.py). Fictional sites, no real brands. */
+* { box-sizing: border-box; margin: 0; }
+body { font-family: Georgia, "Times New Roman", serif; color: #1d1d1f; background: #fff; }
+.sans, nav, .kicker, .meta, aside, .label, .btn, .footer { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; }
+img { display: block; }
+.label { font-size: 10px; letter-spacing: .08em; color: #8a8a8f; text-transform: uppercase; margin-bottom: 4px; }
+.ad-box { margin: 0 auto; }

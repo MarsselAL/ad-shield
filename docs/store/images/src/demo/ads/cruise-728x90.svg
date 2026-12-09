@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="728" height="90" viewBox="0 0 728 90">
+<defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#ffe600"/><stop offset=".55" stop-color="#ff8a00"/><stop offset="1" stop-color="#ff1f6b"/></linearGradient></defs>
+<rect width="728" height="90" fill="url(#g)"/>
+<g fill="none" stroke="#fff" stroke-width="3" opacity=".55"><path d="M0 70 Q40 60 80 70 T160 70 T240 70"/><path d="M500 78 Q540 68 580 78 T660 78 T740 78"/></g>
+<path d="M34 56 h70 l-10 14 h-52z" fill="#1b2a6b"/><rect x="48" y="40" width="40" height="16" fill="#fff"/><rect x="58" y="28" width="12" height="12" fill="#ff1f6b"/>
+<text x="130" y="44" font-family="Impact, Arial Black, sans-serif" font-size="34" fill="#1b2a6b">WIN A LUXURY CRUISE!</text>
+<text x="132" y="72" font-family="Arial, sans-serif" font-weight="700" font-size="17" fill="#1b2a6b">You are today's lucky visitor. Claim in 60 seconds!</text>
+<rect x="566" y="22" width="146" height="46" rx="23" fill="#1b2a6b"/><text x="639" y="52" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="18" fill="#ffe600">CLAIM NOW ▶</text>
+<text x="722" y="12" text-anchor="end" font-family="Arial, sans-serif" font-size="9" fill="#1b2a6b">SPONSORED</text>
+</svg>

@@ -1,0 +1,101 @@
+{
+ "article": {
+  "ads": "9",
+  "trackers": "5",
+  "banners": "0",
+  "cookies": "0",
+  "host": "news.example.com",
+  "note": "",
+  "tagline": "Blocks ads and trackers. Warns about scams.",
+  "stats": {
+   "x": 21,
+   "y": 216.328125,
+   "width": 306,
+   "height": 85.03125
+  },
+  "site": {
+   "x": 21,
+   "y": 325.828125,
+   "width": 306,
+   "height": 61.484375
+  },
+  "hero": {
+   "x": 21,
+   "y": 75.484375,
+   "width": 306,
+   "height": 116.359375
+  },
+  "body": {
+   "w": 630,
+   "h": 465
+  }
+ },
+ "video": {
+  "ads": "5",
+  "trackers": "3",
+  "banners": "0",
+  "cookies": "0",
+  "host": "video.example.net",
+  "note": "",
+  "tagline": "Blocks ads and trackers. Warns about scams.",
+  "stats": {
+   "x": 21,
+   "y": 216.328125,
+   "width": 306,
+   "height": 85.03125
+  },
+  "site": {
+   "x": 21,
+   "y": 325.828125,
+   "width": 306,
+   "height": 61.484375
+  },
+  "hero": {
+   "x": 21,
+   "y": 75.484375,
+   "width": 306,
+   "height": 116.359375
+  },
+  "body": {
+   "w": 630,
+   "h": 465
+  }
+ },
+ "autoreject_switch": true,
+ "cookies_page_choice": "rejected",
+ "cookies": {
+  "ads": "0",
+  "trackers": "1",
+  "banners": "1",
+  "cookies": "0",
+  "host": "recipes.example.org",
+  "note": "",
+  "tagline": "Blocks ads and trackers. Warns about scams.",
+  "stats": {
+   "x": 21,
+   "y": 216.328125,
+   "width": 306,
+   "height": 85.03125
+  },
+  "site": {
+   "x": 21,
+   "y": 325.828125,
+   "width": 306,
+   "height": 61.484375
+  },
+  "hero": {
+   "x": 21,
+   "y": 75.484375,
+   "width": 306,
+   "height": 116.359375
+  },
+  "body": {
+   "w": 630,
+   "h": 465
+  }
+ },
+ "scam": {
+  "url": "chrome-extension://njccpgcgdlomcopbpmaibgeblljjcehk/src/warning/warning.html?u=https%3A%2F%2Faccount-security-verify.com%2Flogin&m=account-security-verify.com",
+  "lead": "AdBrake stopped loading account-security-verify.com because account-security-verify.com is on a public list of phishing sites: Phishing.Database and MetaMask eth-phishing-detect."
+ }
+}

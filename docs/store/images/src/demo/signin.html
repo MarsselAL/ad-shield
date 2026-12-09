@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Account security check</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; background: linear-gradient(160deg, #e8eef9, #f6f8fc); color: #1d1d1f; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+  .box { width: 420px; background: #fff; border-radius: 14px; padding: 34px 34px 28px; box-shadow: 0 16px 50px rgba(30,50,90,.18); }
+  .shield { width: 46px; height: 52px; margin: 0 auto 14px; background: #2457c5; clip-path: polygon(50% 0, 100% 16%, 100% 52%, 50% 100%, 0 52%, 0 16%); }
+  h1 { font-size: 22px; text-align: center; }
+  .alert { margin: 14px 0 18px; background: #fff3f2; color: #a1261b; border: 1px solid #f3c6c1; border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
+  .in { height: 40px; border: 1px solid #c7ccd6; border-radius: 8px; }
+  .go { margin-top: 20px; height: 44px; border-radius: 8px; background: #2457c5; color: #fff; font-weight: 700; text-align: center; line-height: 44px; }
+  .small { margin-top: 14px; font-size: 12px; color: #6e6e73; text-align: center; }
+</style></head>
+<body>
+<!-- Demo page for the AdBrake store screenshots: a fake "verify your account" page with no form. -->
+<div class="box">
+  <div class="shield"></div>
+  <h1>Account security check</h1>
+  <div class="alert">Unusual sign-in activity was detected. Your account will be suspended in 24 hours unless you confirm your details.</div>
+  <label>Email address</label><div class="in"></div>
+  <label>Password</label><div class="in"></div>
+  <div class="go">Verify my account</div>
+</div>
+</body></html>

@@ -60,7 +60,7 @@ Do this **before** the stores: the privacy policy and the rules file are served 
    | Category | Productivity (or "Tools") |
    | Language | English |
    | Store icon | `images/store-icon-128.png` |
-   | Screenshots | **remove the old ones**, then `shot-1-popup.png` … `shot-5-support.png` in order |
+   | Screenshots | **remove the old ones**, then `shot-1-ads.png`, `shot-2-video.png`, `shot-3-cookies.png`, `shot-4-scam.png`, `shot-5-popup.png` in order |
    | Small / marquee promo tile | `images/promo-small.png`, `images/promo-marquee.png` |
    | Homepage URL | `https://marsselal.github.io/ad-shield/` |
    | Support URL | `https://github.com/MarsselAL/ad-shield/issues` |
