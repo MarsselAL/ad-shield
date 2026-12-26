@@ -182,6 +182,9 @@ Details and limits: [docs/REPRODUCIBLE.md](docs/REPRODUCIBLE.md).
 
 ## Contributing and security
 
+AdBrake is built with the help of AI (Claude, by Anthropic). Marsel decides what goes in and is
+responsible for every release; the code and tests are public, so you can check them yourself.
+
 Bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report
 security problems privately as described in [SECURITY.md](SECURITY.md). Store submission notes
 for maintainers are in [docs/store/](docs/store/) (release steps: [docs/store/release.md](docs/store/release.md)).
